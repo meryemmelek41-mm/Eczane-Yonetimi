@@ -1,0 +1,24 @@
+using System.Globalization;
+using DevExpress.Blazor;
+using Eczane.Core;
+using Eczane.Web.Components;
+
+var builder = WebApplication.CreateBuilder(args);
+builder.WebHost.UseStaticWebAssets();
+CultureInfo.DefaultThreadCurrentCulture = CultureInfo.GetCultureInfo("tr-TR");
+CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.GetCultureInfo("tr-TR");
+
+builder.Services.AddRazorComponents().AddInteractiveServerComponents();
+builder.Services.AddDevExpressBlazor();
+var dataPath = builder.Configuration["Eczane:Database"]
+    ?? Path.Combine(builder.Environment.ContentRootPath, "App_Data", "eczane.sqlite");
+var database = new Database(dataPath, TimeProvider.System);
+database.Initialize(Catalog.Schema);
+builder.Services.AddSingleton(database);
+builder.Services.AddSingleton<Catalog>();
+
+var app = builder.Build();
+app.UseAntiforgery();
+app.MapStaticAssets();
+app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
+app.Run();

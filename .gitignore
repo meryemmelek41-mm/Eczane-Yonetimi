@@ -1,0 +1,11 @@
+**/bin/
+**/obj/
+.vs/
+**/App_Data/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite-journal
+DevExpress_License.txt
+appsettings.Local.json
+.env

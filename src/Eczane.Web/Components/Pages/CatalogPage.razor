@@ -1,0 +1,59 @@
+@page "/"
+@inherits WorkPage
+@inject Catalog Catalog
+<PageTitle>Ürün kataloğu · Eczane Yönetimi</PageTitle>
+
+<h1>Ürün kataloğu</h1>
+<p class="intro">İlaçların ve diğer ürünlerin barkodunu, takip türünü ve yerel satış fiyatını kaydet.</p>
+<section class="panel">
+    <h2>Ürün kartı</h2>
+    <div class="fields">
+        <label>GTIN <DxTextBox @bind-Text="barcode" NullText="8690000000005" /></label>
+        <label>Ürün adı <DxTextBox @bind-Text="name" /></label>
+        <label>Form veya kategori <DxTextBox @bind-Text="form" /></label>
+        <label>Asgari stok <DxSpinEdit @bind-Value="minimum" MinValue="0" /></label>
+        <label>Yerel fiyat (TL) <DxSpinEdit @bind-Value="price" MinValue="0m" /></label>
+        <label class="check"><DxCheckBox @bind-Checked="serialised">Kutu bazında takip</DxCheckBox></label>
+    </div>
+    <DxButton Text="Ürün kartını kaydet" Click="Save" />
+    <StatusMessage Text="@Message" IsError="@HasError" />
+</section>
+<section class="panel">
+    <h2>Kayıtlı ürünler</h2>
+    <DxGrid Data="@products" PageSize="12" ShowFilterRow="true"
+            SelectionMode="GridSelectionMode.Single" AllowSelectRowByClick="true"
+            SelectedDataItemChanged="Select">
+        <Columns>
+            <DxGridDataColumn FieldName="Gtin" Caption="GTIN" />
+            <DxGridDataColumn FieldName="Name" Caption="Ürün" />
+            <DxGridDataColumn FieldName="Form" Caption="Form / kategori" />
+            <DxGridDataColumn FieldName="Minimum" Caption="Asgari stok" />
+            <DxGridDataColumn FieldName="Price" Caption="Fiyat (TL)" DisplayFormat="N2" />
+            <DxGridDataColumn FieldName="Serialised" Caption="Kutu takibi" />
+        </Columns>
+    </DxGrid>
+</section>
+
+@code {
+    private string? barcode, name, form;
+    private int minimum;
+    private decimal price;
+    private bool serialised = true;
+    private IReadOnlyList<Product> products = [];
+
+    protected override void OnInitialized() => products = Catalog.Products();
+
+    private void Save() => Run(() =>
+    {
+        Catalog.Save(barcode, name, form, minimum, price, serialised);
+        products = Catalog.Products();
+    }, "Ürün kartı kaydedildi.");
+
+    private void Select(object item)
+    {
+        if (item is not Product product)
+            return;
+        (barcode, name, form, minimum, price, serialised) =
+            (product.Gtin, product.Name, product.Form, product.Minimum, product.Price, product.Serialised);
+    }
+}

@@ -1,0 +1,8 @@
+@if (!string.IsNullOrWhiteSpace(Text))
+{
+    <p role="status" class="notice @(IsError ? "error" : "success")">@Text</p>
+}
+@code {
+    [Parameter] public string? Text { get; set; }
+    [Parameter] public bool IsError { get; set; }
+}

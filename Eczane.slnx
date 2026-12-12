@@ -1,0 +1,6 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Eczane.Core/Eczane.Core.csproj" />
+    <Project Path="src/Eczane.Web/Eczane.Web.csproj" />
+  </Folder>
+</Solution>
