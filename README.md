@@ -1,9 +1,19 @@
 # Eczane Yönetimi
 
-Türkiye’deki bir serbest eczane için C#, .NET 10, ASP.NET Core Blazor ve DevExpress Blazor 26.1.7 ile geliştirilen yerel prototip.
+Türkiye’deki bir serbest eczane için C#, .NET 10, **Windows Forms (DevExpress WinForms 26.1)**, ASP.NET Core Blazor ve SQLite ile katmanlı nesne tabanlı mimaride geliştirilen otomasyon uygulaması.
+
+## Masaüstü Uygulamasını Çalıştırma (Visual Studio 2026 / Windows)
+
+`Eczane.slnx` çözümünü Visual Studio 2026 ile açıp **`Eczane.WinForms`** projesini başlangıç projesi olarak çalıştır (`F5`), veya komut satırından başlat:
 
 ```bash
 dotnet restore Eczane.slnx
+dotnet run --project src/Eczane.WinForms
+```
+
+## Web Arayüzü ile Çalıştırma
+
+```bash
 dotnet run --project src/Eczane.Web -- --urls http://localhost:5080
 ```
 

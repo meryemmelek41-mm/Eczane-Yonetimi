@@ -1,0 +1,105 @@
+@page "/tedarik"
+@inherits WorkPage
+@inject Procurement Procurement
+<PageTitle>Tedarik ve sayım · Eczane Yönetimi</PageTitle>
+
+<h1>Tedarik ve sayım</h1>
+<section class="panel">
+    <h2>Tedarikçi</h2>
+    <div class="fields">
+        <label>Kod <DxTextBox @bind-Text="supplierCode" /></label>
+        <label>Unvan <DxTextBox @bind-Text="supplierName" /></label>
+    </div>
+    <div class="actions">
+        <DxButton Text="Tedarikçiyi kaydet" Click="SaveSupplier" />
+        <DxButton Text="Tedarikçiyi sil" RenderStyle="ButtonRenderStyle.Danger" Click="DeleteSupplier" />
+    </div>
+</section>
+<section class="panel">
+    <h2>Mal kabul satırı</h2>
+    <div class="fields">
+        <label>Tedarikçi <DxComboBox Data="@suppliers" TextFieldName="Name" ValueFieldName="Code" @bind-Value="selectedSupplier" /></label>
+        <label>Belge no. <DxTextBox @bind-Text="document" /></label>
+        <label>Satır no. <DxTextBox @bind-Text="line" /></label>
+        <label>GTIN veya GS1 karekodu <DxTextBox @bind-Text="identifier" /></label>
+        <label>Adet <DxSpinEdit @bind-Value="quantity" MinValue="1" /></label>
+        <label>Birim maliyet (TL) <DxSpinEdit @bind-Value="cost" MinValue="0m" /></label>
+        <label class="check"><DxCheckBox @bind-Checked="serialised">Kutu bazında takip</DxCheckBox></label>
+    </div>
+    <DxButton Text="Mal kabulünü kaydet" Click="Accept" />
+</section>
+<section class="panel">
+    <h2>Fizikî sayım</h2>
+    <div class="fields">
+        <label>Stok no. <DxSpinEdit @bind-Value="stockId" MinValue="1L" /></label>
+        <label>Sayılan adet <DxSpinEdit @bind-Value="counted" MinValue="0" /></label>
+        <label>Sayım referansı <DxTextBox @bind-Text="countReference" /></label>
+    </div>
+    <DxButton Text="Sayımı kaydet" Click="Count" />
+    <StatusMessage Text="@Message" IsError="@HasError" />
+</section>
+<section class="panel">
+    <h2>Mal kabul geçmişi</h2>
+    <DxGrid Data="@receipts" PageSize="8">
+        <Columns>
+            <DxGridDataColumn FieldName="Supplier" Caption="Tedarikçi" />
+            <DxGridDataColumn FieldName="Document" Caption="Belge" />
+            <DxGridDataColumn FieldName="StockId" Caption="Stok no." />
+            <DxGridDataColumn FieldName="Quantity" Caption="Adet" />
+            <DxGridDataColumn FieldName="UnitCost" Caption="Birim maliyet" DisplayFormat="N2" />
+        </Columns>
+    </DxGrid>
+</section>
+<section class="panel">
+    <h2>Sayım farkları</h2>
+    <DxGrid Data="@counts" PageSize="8">
+        <Columns>
+            <DxGridDataColumn FieldName="StockId" Caption="Stok no." />
+            <DxGridDataColumn FieldName="Expected" Caption="Kayıtlı" />
+            <DxGridDataColumn FieldName="Counted" Caption="Sayılan" />
+            <DxGridDataColumn FieldName="Difference" Caption="Fark" />
+            <DxGridDataColumn FieldName="Reference" Caption="Referans" />
+        </Columns>
+    </DxGrid>
+</section>
+
+@code {
+    private string? supplierCode, supplierName, selectedSupplier, document, line, identifier, countReference;
+    private int quantity = 1, counted;
+    private decimal cost;
+    private long stockId = 1;
+    private bool serialised = true;
+    private IReadOnlyList<Supplier> suppliers = [];
+    private IReadOnlyList<ReceivingLine> receipts = [];
+    private IReadOnlyList<CountLine> counts = [];
+
+    protected override void OnInitialized() => Reload();
+    private void Reload() => (suppliers, receipts, counts) =
+        (Procurement.Suppliers(), Procurement.Receipts(), Procurement.Counts());
+
+    private void SaveSupplier() => Run(() =>
+    {
+        Procurement.SaveSupplier(supplierCode, supplierName);
+        Reload();
+    }, "Tedarikçi kaydedildi.");
+
+    private void DeleteSupplier() => Run(() =>
+    {
+        Procurement.Delete(supplierCode);
+        (supplierCode, supplierName) = (null, null);
+        Reload();
+    }, "Tedarikçi silindi.");
+
+    private void Accept() => Run(() =>
+    {
+        Procurement.Accept(selectedSupplier, document, line, identifier, quantity, cost, serialised);
+        identifier = null;
+        Reload();
+    }, "Mal kabulü kaydedildi.");
+
+    private void Count() => Run(() =>
+    {
+        Procurement.Count(stockId, counted, countReference);
+        Reload();
+    }, "Sayım farkı kaydedildi.");
+}

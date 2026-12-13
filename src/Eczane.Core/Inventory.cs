@@ -7,8 +7,18 @@ public sealed record StockItem(long Id, string Gtin, string Name, string? Serial
 public sealed record StockMovement(long Id, long StockId, string Type, int Quantity, string Reference,
     DateTimeOffset Time);
 
-public sealed class Inventory(Database database)
+public class Inventory(Database database) : ModuleServiceBase(database)
 {
+    public override string ModuleTitle => "Stok ve Karekod";
+
+    public override int CountRecords() => Items().Count;
+
+    public override string BuildSummary()
+    {
+        var list = Items();
+        var shelfCount = list.Count(item => item.Status == "Raf");
+        return $"{ModuleTitle}: {shelfCount} rafta / toplam {list.Count} stok kaydı";
+    }
     public const string Schema = """
         CREATE TABLE IF NOT EXISTS stock (
             id INTEGER PRIMARY KEY,
@@ -32,13 +42,13 @@ public sealed class Inventory(Database database)
 
     public IReadOnlyList<StockItem> Items()
     {
-        using var connection = database.Open();
+        using var connection = Database.Open();
         return connection.List(SelectStock + " ORDER BY stock.id DESC;", ReadStock);
     }
 
     public IReadOnlyList<StockMovement> Movements()
     {
-        using var connection = database.Open();
+        using var connection = Database.Open();
         return connection.List("SELECT id,stock_id,type,quantity,reference,time FROM movements ORDER BY id DESC;",
             row => new StockMovement(row.GetInt64(0), row.GetInt64(1), row.GetString(2), row.GetInt32(3),
                 row.GetString(4), DateTimeOffset.Parse(row.GetString(5))));
@@ -47,7 +57,7 @@ public sealed class Inventory(Database database)
     public long ReceiveBox(string? scan, string? reference)
     {
         var box = Barcode.Parse(scan);
-        using var connection = database.Open();
+        using var connection = Database.Open();
         using var transaction = connection.BeginTransaction(deferred: false);
         var id = Receive(connection, transaction, box.Gtin, box.Serial, box.Lot, box.Expiry, 1,
             Validate.Reference(reference, "Giriş referansı"));
@@ -63,7 +73,7 @@ public sealed class Inventory(Database database)
             throw new RuleException("Önce bu GTIN için bir ürün kartı oluştur.");
         if ((track == 1) != (serial is not null))
             throw new RuleException("Ürün kartının takip türü bu girişle uyuşmuyor.");
-        if (expiry < database.Today)
+        if (expiry < Database.Today)
             throw new RuleException("Son kullanma tarihi geçmiş ürün rafa alınamaz.");
         if (quantity is < 1 or > 100_000 || (serial is not null && quantity != 1))
             throw new RuleException("Giriş adedi geçersiz.");
@@ -81,7 +91,7 @@ public sealed class Inventory(Database database)
     internal void Record(SqliteConnection connection, SqliteTransaction transaction, long id,
         string type, int quantity, string reference) => connection.Execute("""
         INSERT INTO movements (stock_id,type,quantity,reference,time) VALUES ($p0,$p1,$p2,$p3,$p4);
-        """, transaction, id, type, quantity, reference, database.Now.ToString("O"));
+        """, transaction, id, type, quantity, reference, Database.Now.ToString("O"));
 
     internal StockItem Find(SqliteConnection connection, SqliteTransaction transaction, long id)
     {

@@ -1,0 +1,86 @@
+using System.Drawing;
+using System.Windows.Forms;
+using DevExpress.XtraEditors;
+using DevExpress.XtraTab;
+using Eczane.Core;
+using Eczane.WinForms.Views;
+
+namespace Eczane.WinForms;
+
+public sealed class MainForm : XtraForm
+{
+    private readonly IReadOnlyList<IModuleService> services;
+    private readonly LabelControl summaryBar = new();
+    private readonly List<ModuleViewBase> views = [];
+
+    public MainForm(Catalog catalog, Inventory inventory, Procurement procurement)
+    {
+        services = [catalog, inventory, procurement];
+
+        Text = "Eczane Yönetimi — DevExpress Masaüstü Otomasyonu";
+        StartPosition = FormStartPosition.CenterScreen;
+        MinimumSize = new Size(1080, 720);
+        Size = new Size(1240, 800);
+
+        var headerPanel = new Panel
+        {
+            Dock = DockStyle.Top,
+            Height = 58,
+            BackColor = Color.FromArgb(16, 46, 38),
+            Padding = new Padding(16, 8, 16, 8)
+        };
+
+        var titleLabel = new LabelControl
+        {
+            Text = "Eczane Yönetimi  ·  Yerel Masaüstü Uygulaması",
+            Dock = DockStyle.Top,
+            AutoSizeMode = LabelAutoSizeMode.None,
+            Height = 24
+        };
+        titleLabel.Appearance.Font = new Font("Segoe UI", 12.5F, FontStyle.Bold);
+        titleLabel.Appearance.ForeColor = Color.White;
+        titleLabel.Appearance.Options.UseFont = true;
+        titleLabel.Appearance.Options.UseForeColor = true;
+
+        summaryBar.Dock = DockStyle.Bottom;
+        summaryBar.AutoSizeMode = LabelAutoSizeMode.None;
+        summaryBar.Height = 18;
+        summaryBar.Appearance.Font = new Font("Segoe UI", 9F);
+        summaryBar.Appearance.ForeColor = Color.FromArgb(208, 232, 220);
+        summaryBar.Appearance.Options.UseFont = true;
+        summaryBar.Appearance.Options.UseForeColor = true;
+
+        headerPanel.Controls.Add(summaryBar);
+        headerPanel.Controls.Add(titleLabel);
+
+        var tabs = new XtraTabControl { Dock = DockStyle.Fill };
+        AddTab(tabs, "1. Ürün Kataloğu", new CatalogView(catalog));
+        AddTab(tabs, "2. Stok ve Karekod", new StockView(inventory));
+        AddTab(tabs, "3. Tedarik ve Sayım", new ProcurementView(procurement));
+
+        tabs.SelectedPageChanged += (_, e) =>
+        {
+            if (e.Page?.Controls.Count > 0 && e.Page.Controls[0] is ModuleViewBase activeView)
+                activeView.ReloadData();
+            RefreshSummary();
+        };
+
+        Controls.Add(tabs);
+        Controls.Add(headerPanel);
+        tabs.BringToFront();
+
+        RefreshSummary();
+    }
+
+    private void AddTab(XtraTabControl tabs, string title, ModuleViewBase view)
+    {
+        view.DataChanged += RefreshSummary;
+        views.Add(view);
+        var page = new XtraTabPage { Text = title };
+        page.Controls.Add(view);
+        tabs.TabPages.Add(page);
+    }
+
+    private void RefreshSummary() =>
+        summaryBar.Text = string.Join("   |   ", services.Select(service => service.BuildSummary()));
+}

@@ -15,7 +15,10 @@
         <label>Yerel fiyat (TL) <DxSpinEdit @bind-Value="price" MinValue="0m" /></label>
         <label class="check"><DxCheckBox @bind-Checked="serialised">Kutu bazında takip</DxCheckBox></label>
     </div>
-    <DxButton Text="Ürün kartını kaydet" Click="Save" />
+    <div class="actions">
+        <DxButton Text="Ürün kartını kaydet" Click="Save" />
+        <DxButton Text="Ürünü sil" RenderStyle="ButtonRenderStyle.Danger" Click="Delete" />
+    </div>
     <StatusMessage Text="@Message" IsError="@HasError" />
 </section>
 <section class="panel">
@@ -48,6 +51,13 @@
         Catalog.Save(barcode, name, form, minimum, price, serialised);
         products = Catalog.Products();
     }, "Ürün kartı kaydedildi.");
+
+    private void Delete() => Run(() =>
+    {
+        Catalog.Delete(barcode);
+        (barcode, name, form) = (null, null, null);
+        products = Catalog.Products();
+    }, "Ürün kartı silindi.");
 
     private void Select(object item)
     {
