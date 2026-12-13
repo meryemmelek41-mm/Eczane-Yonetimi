@@ -1,0 +1,58 @@
+@page "/stok"
+@inherits WorkPage
+@inject Inventory Inventory
+<PageTitle>Stok ve karekod · Eczane Yönetimi</PageTitle>
+
+<h1>Stok ve karekod</h1>
+<p class="intro">Bir ilaç kutusunun GTIN, seri, parti ve son kullanma tarihini kaydet.</p>
+<section class="panel">
+    <h2>Kutu kabulü</h2>
+    <div class="fields">
+        <label>GS1 karekodu <DxTextBox @bind-Text="scan" NullText="(01)…(21)…(17)…(10)…" /></label>
+        <label>Giriş referansı <DxTextBox @bind-Text="reference" /></label>
+    </div>
+    <DxButton Text="Kutuyu kaydet" Click="Receive" />
+    <StatusMessage Text="@Message" IsError="@HasError" />
+</section>
+<section class="panel">
+    <h2>Stok kayıtları</h2>
+    <DxGrid Data="@items" PageSize="12" ShowFilterRow="true">
+        <Columns>
+            <DxGridDataColumn FieldName="Id" Caption="Stok no." />
+            <DxGridDataColumn FieldName="Name" Caption="Ürün" />
+            <DxGridDataColumn FieldName="Gtin" Caption="GTIN" />
+            <DxGridDataColumn FieldName="Serial" Caption="Seri" />
+            <DxGridDataColumn FieldName="Lot" Caption="Parti" />
+            <DxGridDataColumn FieldName="Expiry" Caption="SKT" DisplayFormat="dd.MM.yyyy" />
+            <DxGridDataColumn FieldName="Quantity" Caption="Adet" />
+            <DxGridDataColumn FieldName="Status" Caption="Durum" />
+        </Columns>
+    </DxGrid>
+</section>
+<section class="panel">
+    <h2>Hareket geçmişi</h2>
+    <DxGrid Data="@movements" PageSize="8">
+        <Columns>
+            <DxGridDataColumn FieldName="StockId" Caption="Stok no." />
+            <DxGridDataColumn FieldName="Type" Caption="İşlem" />
+            <DxGridDataColumn FieldName="Quantity" Caption="Adet" />
+            <DxGridDataColumn FieldName="Reference" Caption="Referans" />
+        </Columns>
+    </DxGrid>
+</section>
+
+@code {
+    private string? scan, reference;
+    private IReadOnlyList<StockItem> items = [];
+    private IReadOnlyList<StockMovement> movements = [];
+
+    protected override void OnInitialized() => Reload();
+    private void Reload() => (items, movements) = (Inventory.Items(), Inventory.Movements());
+
+    private void Receive() => Run(() =>
+    {
+        Inventory.ReceiveBox(scan, reference);
+        scan = null;
+        Reload();
+    }, "Kutu stoka eklendi.");
+}
