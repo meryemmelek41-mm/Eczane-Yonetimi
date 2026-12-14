@@ -1,0 +1,128 @@
+@page "/kalite"
+@inherits WorkPage
+@inject Quality Quality
+<PageTitle>SKT ve soğuk zincir · Eczane Yönetimi</PageTitle>
+
+<h1>SKT ve soğuk zincir</h1>
+<p class="intro">Parti geri çekme, stok karantinası, finansal miyad zarar riski ve kümülatif soğuk zincir analizini yönet.</p>
+<section class="panel">
+    <h2>Geri çekme</h2>
+    <div class="fields">
+        <label>Ürün GTIN <DxTextBox @bind-Text="gtin" /></label>
+        <label>Parti <DxTextBox @bind-Text="lot" /></label>
+        <label>Karar referansı <DxTextBox @bind-Text="recallReference" /></label>
+    </div>
+    <div class="actions">
+        <DxButton Text="Partiyi karantinaya al" Click="@(() => Recall(true))" />
+        <DxButton Text="Geri çekme kaydını kapat" Click="@(() => Recall(false))" />
+        <DxButton Text="Kapalı kaydı sil" RenderStyle="ButtonRenderStyle.Danger" Click="DeleteRecall" />
+    </div>
+    <DxGrid Data="@recalls" PageSize="6">
+        <Columns>
+            <DxGridDataColumn FieldName="Gtin" Caption="GTIN" />
+            <DxGridDataColumn FieldName="Lot" Caption="Parti" />
+            <DxGridDataColumn FieldName="Reference" Caption="Referans" />
+            <DxGridDataColumn FieldName="State" Caption="Durum" />
+        </Columns>
+    </DxGrid>
+</section>
+<section class="panel">
+    <h2>Stok karantinası</h2>
+    <div class="fields">
+        <label>Stok no. <DxSpinEdit @bind-Value="stockId" MinValue="1L" /></label>
+        <label>İşlem gerekçesi <DxTextBox @bind-Text="reason" /></label>
+    </div>
+    <div class="actions">
+        <DxButton Text="Karantinaya al" Click="@(() => Quarantine(false))" />
+        <DxButton Text="Rafa al" Click="@(() => Quarantine(true))" />
+    </div>
+</section>
+<section class="panel">
+    <h2>Sıcaklık ölçümü ve kümülatif soğuk zincir analizi</h2>
+    <div class="fields">
+        <label>Konum <DxTextBox @bind-Text="location" /></label>
+        <label>Ölçüm (°C) <DxSpinEdit @bind-Value="reading" /></label>
+        <label>Alt sınır (°C) <DxSpinEdit @bind-Value="min" /></label>
+        <label>Üst sınır (°C) <DxSpinEdit @bind-Value="max" /></label>
+    </div>
+    <DxButton Text="Ölçümü kaydet" Click="Measure" />
+    <StatusMessage Text="@Message" IsError="@HasError" />
+    <DxGrid Data="@coldChainSummaries" PageSize="5">
+        <Columns>
+            <DxGridDataColumn FieldName="Location" Caption="Konum" />
+            <DxGridDataColumn FieldName="TotalReadings" Caption="Ölçüm sayısı" />
+            <DxGridDataColumn FieldName="BreachCount" Caption="Toplam sapma" />
+            <DxGridDataColumn FieldName="MaxDeviation" Caption="Maks. aşım (°C)" DisplayFormat="N1" />
+            <DxGridDataColumn FieldName="RiskStatus" Caption="Kümülatif soğuk zincir durumu" />
+        </Columns>
+    </DxGrid>
+    <DxGrid Data="@temperatures" PageSize="8">
+        <Columns>
+            <DxGridDataColumn FieldName="Location" Caption="Konum" />
+            <DxGridDataColumn FieldName="Measured" Caption="Ölçüm" />
+            <DxGridDataColumn FieldName="Minimum" Caption="Alt sınır" />
+            <DxGridDataColumn FieldName="Maximum" Caption="Üst sınır" />
+            <DxGridDataColumn FieldName="State" Caption="Durum" />
+        </Columns>
+    </DxGrid>
+</section>
+<section class="panel">
+    <h2>Finansal miyad (SKT) zarar riski analizi (Toplam risk: @totalRisk.ToString("N2") TL)</h2>
+    <DxGrid Data="@riskItems" PageSize="10">
+        <Columns>
+            <DxGridDataColumn FieldName="StockId" Caption="Stok no." />
+            <DxGridDataColumn FieldName="Name" Caption="Ürün" />
+            <DxGridDataColumn FieldName="Lot" Caption="Parti" />
+            <DxGridDataColumn FieldName="Expiry" Caption="SKT" DisplayFormat="dd.MM.yyyy" />
+            <DxGridDataColumn FieldName="DaysLeft" Caption="Kalan gün" />
+            <DxGridDataColumn FieldName="AtRiskAmount" Caption="Risk tutarı (TL)" DisplayFormat="N2" />
+            <DxGridDataColumn FieldName="RiskLevel" Caption="Risk seviyesi" />
+            <DxGridDataColumn FieldName="SuggestedAction" Caption="Önerilen aksiyon" />
+        </Columns>
+    </DxGrid>
+</section>
+
+@code {
+    private string? gtin, lot, recallReference, reason, location;
+    private long stockId = 1;
+    private decimal reading, min = 2, max = 8, totalRisk;
+    private IReadOnlyList<Recall> recalls = [];
+    private IReadOnlyList<Temperature> temperatures = [];
+    private IReadOnlyList<ColdChainSummary> coldChainSummaries = [];
+    private IReadOnlyList<ExpiryRiskItem> riskItems = [];
+
+    protected override void OnInitialized() => Reload();
+
+    private void Reload()
+    {
+        recalls = Quality.Recalls();
+        temperatures = Quality.Temperatures();
+        coldChainSummaries = Quality.ColdChainSummaries();
+        riskItems = Quality.ExpiryRiskAnalysis();
+        totalRisk = Quality.TotalAtRiskAmount();
+    }
+
+    private void Recall(bool active) => Run(() =>
+    {
+        Quality.SetRecall(gtin, lot, recallReference, active);
+        Reload();
+    }, active ? "Geri çekme açıldı." : "Geri çekme kapatıldı. Kutu durumu stok bazında gözden geçirilmeli.");
+
+    private void DeleteRecall() => Run(() =>
+    {
+        Quality.DeleteClosedRecall(gtin, lot);
+        Reload();
+    }, "Kapalı geri çekme kaydı silindi.");
+
+    private void Quarantine(bool release) => Run(() =>
+    {
+        Quality.Quarantine(stockId, reason, release);
+        Reload();
+    }, "Stok durumu güncellendi.");
+
+    private void Measure() => Run(() =>
+    {
+        Quality.LogTemperature(location, reading, min, max);
+        Reload();
+    }, "Ölçüm kaydedildi.");
+}

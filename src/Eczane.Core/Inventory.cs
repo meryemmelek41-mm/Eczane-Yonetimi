@@ -78,6 +78,8 @@ public class Inventory(Database database) : ModuleServiceBase(database)
         if (quantity is < 1 or > 100_000 || (serial is not null && quantity != 1))
             throw new RuleException("Giriş adedi geçersiz.");
 
+        RequireNoRecall(connection, transaction, gtin, lot);
+
         using var insert = connection.Command("""
             INSERT INTO stock (gtin,serial,lot,expiry,quantity,status)
             VALUES ($p0,$p1,$p2,$p3,$p4,'Raf') ON CONFLICT(gtin,serial) DO NOTHING RETURNING id;
@@ -100,6 +102,22 @@ public class Inventory(Database database) : ModuleServiceBase(database)
         if (!reader.Read())
             throw new RuleException("Stok kaydı bulunamadı.");
         return ReadStock(reader);
+    }
+
+    internal void RequireNoRecall(SqliteConnection connection, SqliteTransaction transaction,
+        string gtin, string? lot)
+    {
+        if (lot is null)
+            return;
+        using var tableCheck = connection.Command(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='recalls';", transaction);
+        if (tableCheck.ExecuteScalar() is null)
+            return;
+        using var command = connection.Command("""
+            SELECT 1 FROM recalls WHERE gtin=$p0 AND lot=$p1 AND active=1;
+            """, transaction, gtin, lot);
+        if (command.ExecuteScalar() is not null)
+            throw new RuleException("Bu parti için aktif geri çekme kaydı var.");
     }
 
     internal const string SelectStock = """

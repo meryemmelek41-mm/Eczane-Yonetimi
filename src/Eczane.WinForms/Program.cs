@@ -20,12 +20,13 @@ internal static class Program
             ?? Path.Combine(AppContext.BaseDirectory, "App_Data", "eczane.sqlite");
 
         var database = new Database(dataPath, TimeProvider.System);
-        database.Initialize(Catalog.Schema, Inventory.Schema, Procurement.Schema);
+        database.Initialize(Catalog.Schema, Inventory.Schema, Procurement.Schema, Quality.Schema);
 
         var catalog = new Catalog(database);
         var inventory = new Inventory(database);
         var procurement = new Procurement(database, inventory);
+        var quality = new Quality(database, inventory);
 
-        Application.Run(new MainForm(catalog, inventory, procurement));
+        Application.Run(new MainForm(catalog, inventory, procurement, quality));
     }
 }
