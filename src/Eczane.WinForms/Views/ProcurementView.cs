@@ -219,6 +219,12 @@ public sealed class ProcurementView : ModuleViewBase
         procurement.Accept(selectedCode, documentEdit.Text, lineEdit.Text, identifierEdit.Text,
             Convert.ToInt32(quantityEdit.Value), costEdit.Value, serialisedCheck.Checked);
         identifierEdit.Text = string.Empty;
+        if (procurement.LastFulfilledShortages > 0)
+        {
+            XtraMessageBox.Show(this,
+                $"Kabul edilen ürün için bekleyen {procurement.LastFulfilledShortages} adet Yok-İlaç hasta talebi otomatik olarak 'Karşılandı' durumuna güncellendi!",
+                "Yok İlaç Talep Radarı Bildirimi", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
     }, "Mal kabulü kaydedildi.");
 
     private void RecordCount() => RunAction(() =>

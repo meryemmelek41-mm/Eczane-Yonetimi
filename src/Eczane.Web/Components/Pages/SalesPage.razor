@@ -1,0 +1,129 @@
+@page "/satis"
+@inherits WorkPage
+@inject Sales Sales
+<PageTitle>Satış ve iade · Eczane Yönetimi</PageTitle>
+
+<h1>Satış ve iade</h1>
+<p class="intro">Yerel satış kaydı, atomik stok düşümü, tam iade karantinası ve bulunamayan (yok) ilaç talep radarı.</p>
+<section class="panel">
+    <h2>Sepet</h2>
+    <div class="fields">
+        <label>Stok no. <DxSpinEdit @bind-Value="stockId" MinValue="1L" /></label>
+        <label>Adet <DxSpinEdit @bind-Value="quantity" MinValue="1" /></label>
+        <label>Satış referansı <DxTextBox @bind-Text="reference" /></label>
+        <label>Ödeme türü <DxComboBox Data="@(Eczane.Core.Sales.Payments)" @bind-Value="payment" /></label>
+    </div>
+    <div class="actions">
+        <DxButton Text="Sepete ekle" Click="Add" />
+        <DxButton Text="Sepeti temizle" Click="Clear" />
+        <DxButton Text="Yerel satışı tamamla" Enabled="@(cart.Count > 0)" Click="Checkout" />
+    </div>
+    <DxGrid Data="@cart">
+        <Columns>
+            <DxGridDataColumn FieldName="StockId" Caption="Stok no." />
+            <DxGridDataColumn FieldName="Quantity" Caption="Adet" />
+        </Columns>
+    </DxGrid>
+</section>
+<section class="panel">
+    <h2>Tam satış iadesi</h2>
+    <div class="fields">
+        <label>Satış no. <DxSpinEdit @bind-Value="saleId" MinValue="1L" /></label>
+        <label>İade referansı <DxTextBox @bind-Text="returnReference" /></label>
+    </div>
+    <DxButton Text="İadeyi kaydet" Click="Return" />
+    <StatusMessage Text="@Message" IsError="@HasError" />
+</section>
+<section class="panel">
+    <h2>Yok ilaç (bulunamayan ürün) talep radarı (Bekleyen tutar: @pendingShortageTotal.ToString("N2") TL)</h2>
+    <div class="fields">
+        <label>Talep kodu <DxTextBox @bind-Text="shortageRef" NullText="TALEP-01" /></label>
+        <label>Ürün GTIN <DxTextBox @bind-Text="shortageGtin" NullText="8690000000005" /></label>
+        <label>Talep adedi <DxSpinEdit @bind-Value="shortageQty" MinValue="1" /></label>
+        <label>Not / neden <DxTextBox @bind-Text="shortageNote" NullText="Stokta yok / depodan bekleniyor" /></label>
+    </div>
+    <div class="actions">
+        <DxButton Text="Yok ilaç talebi kaydet" Click="SaveShortage" />
+        <DxButton Text="Talebi sil" RenderStyle="ButtonRenderStyle.Danger" Click="DeleteShortage" />
+    </div>
+    <DxGrid Data="@shortages" PageSize="6">
+        <Columns>
+            <DxGridDataColumn FieldName="Reference" Caption="Talep kodu" />
+            <DxGridDataColumn FieldName="ProductName" Caption="Ürün" />
+            <DxGridDataColumn FieldName="Gtin" Caption="GTIN" />
+            <DxGridDataColumn FieldName="Quantity" Caption="Adet" />
+            <DxGridDataColumn FieldName="EstimatedAmount" Caption="Tahmini tutar (TL)" DisplayFormat="N2" />
+            <DxGridDataColumn FieldName="Note" Caption="Not" />
+            <DxGridDataColumn FieldName="Status" Caption="Durum" />
+        </Columns>
+    </DxGrid>
+</section>
+<section class="panel">
+    <h2>Satış geçmişi</h2>
+    <DxGrid Data="@history" PageSize="10">
+        <Columns>
+            <DxGridDataColumn FieldName="Id" Caption="Satış no." />
+            <DxGridDataColumn FieldName="Reference" Caption="Referans" />
+            <DxGridDataColumn FieldName="Day" Caption="Tarih" DisplayFormat="dd.MM.yyyy" />
+            <DxGridDataColumn FieldName="Payment" Caption="Ödeme" />
+            <DxGridDataColumn FieldName="Total" Caption="Toplam (TL)" DisplayFormat="N2" />
+            <DxGridDataColumn FieldName="State" Caption="Durum" />
+        </Columns>
+    </DxGrid>
+</section>
+
+@code {
+    private string? reference, returnReference, shortageRef, shortageGtin, shortageNote;
+    private string payment = "Nakit";
+    private long stockId = 1, saleId = 1;
+    private int quantity = 1, shortageQty = 1;
+    private decimal pendingShortageTotal;
+    private IReadOnlyList<SaleRequest> cart = [];
+    private IReadOnlyList<Sale> history = [];
+    private IReadOnlyList<ShortageDemand> shortages = [];
+
+    protected override void OnInitialized() => Reload();
+
+    private void Reload()
+    {
+        history = Sales.History();
+        shortages = Sales.Shortages();
+        pendingShortageTotal = Sales.PendingShortageTotal();
+    }
+
+    private void Add() => Run(() =>
+    {
+        if (cart.Any(line => line.StockId == stockId))
+            throw new RuleException("Bu stok kaydı zaten sepette.");
+        cart = [..cart, new SaleRequest(stockId, quantity)];
+    }, "Sepet güncellendi.");
+
+    private void Clear() => Run(() => cart = [], "Sepet temizlendi.");
+
+    private void Checkout() => Run(() =>
+    {
+        Sales.Checkout(reference, payment, cart);
+        cart = [];
+        reference = null;
+        Reload();
+    }, "Yerel satış kaydedildi.");
+
+    private void Return() => Run(() =>
+    {
+        Sales.Return(saleId, returnReference);
+        Reload();
+    }, "İade kaydedildi.");
+
+    private void SaveShortage() => Run(() =>
+    {
+        Sales.LogShortage(shortageRef, shortageGtin, shortageQty, shortageNote);
+        Reload();
+    }, "Yok ilaç talebi kaydedildi. Mal kabulünde ürün geldiğinde otomatik karşılanacak.");
+
+    private void DeleteShortage() => Run(() =>
+    {
+        Sales.Delete(shortageRef);
+        shortageRef = null;
+        Reload();
+    }, "Yok ilaç talep kaydı silindi.");
+}

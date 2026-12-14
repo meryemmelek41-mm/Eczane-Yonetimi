@@ -7,6 +7,8 @@ public sealed record CountLine(long Id, long StockId, int Expected, int Counted,
 
 public class Procurement(Database database, Inventory inventory) : ModuleServiceBase(database), ICodeDeletable
 {
+    public int LastFulfilledShortages => inventory.LastFulfilledShortages;
+
     public override string ModuleTitle => "Tedarik ve Sayım";
 
     public override int CountRecords() => Receipts().Count;

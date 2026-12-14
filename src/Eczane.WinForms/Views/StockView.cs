@@ -115,5 +115,11 @@ public sealed class StockView : ModuleViewBase
     {
         inventory.ReceiveBox(scanEdit.Text, referenceEdit.Text);
         scanEdit.Text = string.Empty;
+        if (inventory.LastFulfilledShortages > 0)
+        {
+            XtraMessageBox.Show(this,
+                $"Bu ürün için bekleyen {inventory.LastFulfilledShortages} adet Yok-İlaç hasta talebi otomatik olarak 'Karşılandı' durumuna güncellendi!",
+                "Yok İlaç Talep Radarı Bildirimi", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
     }, "Kutu stoka eklendi.");
 }

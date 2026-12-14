@@ -9,6 +9,8 @@ public sealed record StockMovement(long Id, long StockId, string Type, int Quant
 
 public class Inventory(Database database) : ModuleServiceBase(database)
 {
+    public int LastFulfilledShortages { get; private set; }
+
     public override string ModuleTitle => "Stok ve Karekod";
 
     public override int CountRecords() => Items().Count;
@@ -87,7 +89,19 @@ public class Inventory(Database database) : ModuleServiceBase(database)
         if (insert.ExecuteScalar() is not long id)
             throw new RuleException("Bu GTIN ve seri numarası daha önce kaydedildi.");
         Record(connection, transaction, id, "Giriş", quantity, reference);
+        LastFulfilledShortages = FulfillWaitingShortages(connection, transaction, gtin);
         return id;
+    }
+
+    private static int FulfillWaitingShortages(SqliteConnection connection, SqliteTransaction transaction, string gtin)
+    {
+        using var check = connection.Command(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='shortages';", transaction);
+        if (check.ExecuteScalar() is null)
+            return 0;
+        return connection.Execute(
+            "UPDATE shortages SET status='Karşılandı' WHERE gtin=$p0 AND status='Bekliyor';",
+            transaction, gtin);
     }
 
     internal void Record(SqliteConnection connection, SqliteTransaction transaction, long id,
