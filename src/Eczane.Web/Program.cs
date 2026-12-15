@@ -13,13 +13,14 @@ builder.Services.AddDevExpressBlazor();
 var dataPath = builder.Configuration["Eczane:Database"]
     ?? Path.Combine(builder.Environment.ContentRootPath, "App_Data", "eczane.sqlite");
 var database = new Database(dataPath, TimeProvider.System);
-database.Initialize(Catalog.Schema, Inventory.Schema, Procurement.Schema, Quality.Schema, Sales.Schema);
+database.Initialize(Catalog.Schema, Inventory.Schema, Procurement.Schema, Quality.Schema, Sales.Schema, Prescriptions.Schema);
 builder.Services.AddSingleton(database);
 builder.Services.AddSingleton<Catalog>();
 builder.Services.AddSingleton<Inventory>();
 builder.Services.AddSingleton<Procurement>();
 builder.Services.AddSingleton<Quality>();
 builder.Services.AddSingleton<Sales>();
+builder.Services.AddSingleton<Prescriptions>();
 
 var app = builder.Build();
 app.UseAntiforgery();

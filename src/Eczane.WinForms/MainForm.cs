@@ -13,9 +13,10 @@ public sealed class MainForm : XtraForm
     private readonly LabelControl summaryBar = new();
     private readonly List<ModuleViewBase> views = [];
 
-    public MainForm(Catalog catalog, Inventory inventory, Procurement procurement, Quality quality, Sales sales)
+    public MainForm(Catalog catalog, Inventory inventory, Procurement procurement, Quality quality,
+        Sales sales, Prescriptions prescriptions)
     {
-        services = [catalog, inventory, procurement, quality, sales];
+        services = [catalog, inventory, procurement, quality, sales, prescriptions];
 
         Text = "Eczane Yönetimi — DevExpress Masaüstü Otomasyonu";
         StartPosition = FormStartPosition.CenterScreen;
@@ -59,6 +60,7 @@ public sealed class MainForm : XtraForm
         AddTab(tabs, "3. Tedarik ve Sayım", new ProcurementView(procurement));
         AddTab(tabs, "4. SKT ve Soğuk Zincir", new QualityView(quality));
         AddTab(tabs, "5. Satış, İade ve Yok İlaç", new SalesView(sales, inventory));
+        AddTab(tabs, "6. Reçete İş Akışı", new PrescriptionView(prescriptions, catalog));
 
         tabs.SelectedPageChanged += (_, e) =>
         {

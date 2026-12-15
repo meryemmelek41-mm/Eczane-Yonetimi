@@ -1,0 +1,87 @@
+@page "/recete"
+@inherits WorkPage
+@inject Prescriptions Prescriptions
+<PageTitle>Reçete iş akışı · Eczane Yönetimi</PageTitle>
+
+<h1>Reçete iş akışı</h1>
+<p class="intro">Sentetik reçetelerde yerel taslak, raf stoğu uygunluk kontrolü, çoklu ilaç (polifarmasi) inceleme ve kapanış adımları.</p>
+<section class="panel">
+    <div class="fields">
+        <label>Sentetik reçete referansı <DxTextBox @bind-Text="reference" NullText="DEMO-001" /></label>
+        <label>Kanal <DxComboBox Data="@(Eczane.Core.Prescriptions.Channels)" @bind-Value="channel" /></label>
+        <label>Ürün GTIN <DxTextBox @bind-Text="gtin" NullText="8690000000005" /></label>
+        <label>Örnek adet <DxSpinEdit @bind-Value="quantity" MinValue="1" /></label>
+    </div>
+    <div class="actions">
+        <DxButton Text="Taslak oluştur" Click="Create" />
+        <DxButton Text="Satırı kaydet" Click="SaveLine" />
+        <DxButton Text="Satırı sil" RenderStyle="ButtonRenderStyle.Danger" Click="RemoveLine" />
+        <DxButton Text="Satırları getir" Click="Load" />
+        <DxButton Text="İncelendi" Click="@(() => Move("İncelendi"))" />
+        <DxButton Text="Kapat" Click="@(() => Move("Kapalı"))" />
+        <DxButton Text="İptal" Click="@(() => Move("İptal"))" />
+        <DxButton Text="Taslağı sil" RenderStyle="ButtonRenderStyle.Danger" Click="DeleteDraft" />
+    </div>
+    <StatusMessage Text="@Message" IsError="@HasError" />
+</section>
+<section class="panel">
+    <h2>Kayıtlar</h2>
+    <DxGrid Data="@history" PageSize="8">
+        <Columns>
+            <DxGridDataColumn FieldName="Reference" Caption="Referans" />
+            <DxGridDataColumn FieldName="Channel" Caption="Kanal" />
+            <DxGridDataColumn FieldName="State" Caption="Durum" />
+            <DxGridDataColumn FieldName="Lines" Caption="Satır sayısı" />
+            <DxGridDataColumn FieldName="Day" Caption="Tarih" DisplayFormat="dd.MM.yyyy" />
+        </Columns>
+    </DxGrid>
+</section>
+<section class="panel">
+    <h2>Görüntülenen satırlar @loadedReference</h2>
+    @if (!string.IsNullOrWhiteSpace(reviewNote))
+    {
+        <p class="intro">@reviewNote</p>
+    }
+    <DxGrid Data="@lines" PageSize="8">
+        <Columns>
+            <DxGridDataColumn FieldName="Gtin" Caption="GTIN" />
+            <DxGridDataColumn FieldName="Product" Caption="Ürün" />
+            <DxGridDataColumn FieldName="Quantity" Caption="Reçete adedi" />
+            <DxGridDataColumn FieldName="AvailableOnShelf" Caption="Raftaki stok" />
+            <DxGridDataColumn FieldName="LineTotal" Caption="Tutar (TL)" DisplayFormat="N2" />
+            <DxGridDataColumn FieldName="StockReadiness" Caption="Stok uygunluğu" />
+        </Columns>
+    </DxGrid>
+</section>
+
+@code {
+    private string? reference, gtin, loadedReference, reviewNote;
+    private string channel = "MEDULA";
+    private int quantity = 1;
+    private IReadOnlyList<Prescription> history = [];
+    private IReadOnlyList<PrescriptionLineDetail> lines = [];
+
+    protected override void OnInitialized() => history = Prescriptions.History();
+
+    private void Refresh()
+    {
+        history = Prescriptions.History();
+        lines = Prescriptions.EvaluateLines(reference);
+        reviewNote = Prescriptions.BuildPharmacistReviewNote(reference);
+        loadedReference = reference;
+    }
+
+    private void Create() => Run(() => { Prescriptions.Create(reference, channel); Refresh(); }, "Taslak oluşturuldu.");
+    private void SaveLine() => Run(() => { Prescriptions.AddLine(reference, gtin, quantity); Refresh(); }, "Satır kaydedildi.");
+    private void RemoveLine() => Run(() => { Prescriptions.RemoveLine(reference, gtin); Refresh(); }, "Reçete satırı silindi.");
+    private void Load() => Run(Refresh, "Satırlar ve stok analizi getirildi.");
+    private void Move(string state) => Run(() => { Prescriptions.Transition(reference, state); Refresh(); }, "Durum güncellendi.");
+    private void DeleteDraft() => Run(() =>
+    {
+        Prescriptions.Delete(reference);
+        lines = [];
+        reviewNote = null;
+        loadedReference = null;
+        history = Prescriptions.History();
+    }, "Reçete taslağı silindi.");
+}
