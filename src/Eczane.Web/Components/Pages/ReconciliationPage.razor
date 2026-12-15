@@ -1,0 +1,109 @@
+@page "/bildirim"
+@inherits WorkPage
+@inject Reconciliation Reconciliation
+<PageTitle>Bildirim takibi · Eczane Yönetimi</PageTitle>
+
+<h1>Bildirim takibi</h1>
+<p class="intro">İTS, MEDULA, Reçetem, ÜTS ve GİB için yerel demo işlem kuyruğu, yeniden deneme geçmişi ve eksik bildirim mutabakat radarı.</p>
+<section class="panel">
+    <h2>Takip kaydı ve otomatik mutabakat taraması</h2>
+    <div class="fields">
+        <label>İşlem <DxComboBox Data="@(Eczane.Core.Reconciliation.Kinds)" TextFieldName="Label" ValueFieldName="Key" @bind-Value="kind" /></label>
+        <label>Yerel referans <DxTextBox @bind-Text="localReference" NullText="SAT-01" /></label>
+    </div>
+    <div class="actions">
+        <DxButton Text="Takip listesine ekle" Click="Enqueue" />
+        <DxButton Text="Eksik bildirimleri otomatik kuyruğa al" Click="AutoQueue" />
+    </div>
+</section>
+<section class="panel">
+    <h2>Demo yanıt işleme</h2>
+    <div class="fields">
+        <label>Takip no. <DxSpinEdit @bind-Value="id" MinValue="1L" /></label>
+        <label>Demo yanıt referansı <DxTextBox @bind-Text="response" NullText="DEMO-YANIT-01" /></label>
+    </div>
+    <div class="actions">
+        <DxButton Text="Demo teyidi kaydet" Click="@(() => Update(true))" />
+        <DxButton Text="Demo reddi kaydet" Click="@(() => Update(false))" />
+        <DxButton Text="Reddedileni yeniden sırala" Click="@(() => Update(null))" />
+        <DxButton Text="Teyitsiz kaydı sil" RenderStyle="ButtonRenderStyle.Danger" Click="DeleteTask" />
+    </div>
+    <StatusMessage Text="@Message" IsError="@HasError" />
+</section>
+@if (unreconciled.Count > 0)
+{
+    <section class="panel">
+        <h2>Kurum bildirimi eksik yerel işlemler (@unreconciled.Count adet)</h2>
+        <DxGrid Data="@unreconciled" PageSize="6">
+            <Columns>
+                <DxGridDataColumn FieldName="Area" Caption="Alan" />
+                <DxGridDataColumn FieldName="LocalReference" Caption="Yerel referans" />
+                <DxGridDataColumn FieldName="SuggestedLabel" Caption="Önerilen kurum bildirimi" />
+            </Columns>
+        </DxGrid>
+    </section>
+}
+<section class="panel">
+    <h2>Takip listesi</h2>
+    <DxGrid Data="@history" PageSize="10" ShowFilterRow="true">
+        <Columns>
+            <DxGridDataColumn FieldName="Id" Caption="Takip no." />
+            <DxGridDataColumn FieldName="Kind" Caption="İşlem" />
+            <DxGridDataColumn FieldName="LocalReference" Caption="Yerel referans" />
+            <DxGridDataColumn FieldName="State" Caption="Durum" />
+            <DxGridDataColumn FieldName="SimulatedReference" Caption="Demo yanıtı" />
+        </Columns>
+    </DxGrid>
+</section>
+<section class="panel">
+    <h2>Bildirim deneme ve durum geçmişi</h2>
+    <DxGrid Data="@events" PageSize="8">
+        <Columns>
+            <DxGridDataColumn FieldName="TaskId" Caption="Takip no." />
+            <DxGridDataColumn FieldName="State" Caption="Durum" />
+            <DxGridDataColumn FieldName="SimulatedReference" Caption="Demo yanıtı" />
+        </Columns>
+    </DxGrid>
+</section>
+
+@code {
+    private string? kind, localReference, response;
+    private long id = 1;
+    private IReadOnlyList<OfficialTask> history = [];
+    private IReadOnlyList<OfficialTaskEvent> events = [];
+    private IReadOnlyList<UnreconciledItem> unreconciled = [];
+
+    protected override void OnInitialized() => Reload();
+
+    private void Reload()
+    {
+        history = Reconciliation.History();
+        events = Reconciliation.Events();
+        unreconciled = Reconciliation.DetectUnreconciledItems();
+    }
+
+    private void Enqueue() => Run(() =>
+    {
+        Reconciliation.Queue(kind, localReference);
+        Reload();
+    }, "Takip kaydı oluşturuldu.");
+
+    private void AutoQueue() => Run(() =>
+    {
+        var count = Reconciliation.AutoQueueMissing();
+        Reload();
+        _ = count;
+    }, "Bildirimi eksik yerel satış ve reçeteler otomatik olarak kuyruğa alındı.");
+
+    private void Update(bool? success) => Run(() =>
+    {
+        Reconciliation.Update(id, success, response);
+        Reload();
+    }, "Demo durumu güncellendi.");
+
+    private void DeleteTask() => Run(() =>
+    {
+        Reconciliation.DeletePending(id);
+        Reload();
+    }, "Teyitsiz bildirim kaydı silindi.");
+}
