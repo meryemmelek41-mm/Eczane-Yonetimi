@@ -1,0 +1,102 @@
+@page "/kasa"
+@inherits WorkPage
+@inject Finance Finance
+@inject Database Database
+<PageTitle>Kasa ve giderler · Eczane Yönetimi</PageTitle>
+
+<h1>Kasa ve giderler</h1>
+<p class="intro">Nakit ve kart hareketlerini ayır, nakit giderleri kaydet ve gün sonu kasa mutabakat farkını hesapla.</p>
+<section class="panel">
+    <h2>Gün özeti</h2>
+    <div class="fields">
+        <label>İşlem günü <DxDateEdit @bind-Date="selectedDate" /></label>
+    </div>
+    <DxButton Text="Günü getir" Click="Load" />
+    <div class="metrics">
+        <div>Nakit satış<strong>@summary.CashSales.ToString("N2") TL</strong></div>
+        <div>Kart satış<strong>@summary.CardSales.ToString("N2") TL</strong></div>
+        <div>Nakit iade<strong>@summary.CashReturns.ToString("N2") TL</strong></div>
+        <div>Kart iade<strong>@summary.CardReturns.ToString("N2") TL</strong></div>
+        <div>Nakit gider<strong>@summary.CashExpenses.ToString("N2") TL</strong></div>
+        <div>Net nakit<strong>@summary.NetCash.ToString("N2") TL</strong></div>
+        <div>Toplam net ciro<strong>@summary.TotalNetRevenue.ToString("N2") TL</strong></div>
+    </div>
+</section>
+<section class="panel">
+    <h2>Bugünün nakit gideri</h2>
+    <div class="fields">
+        <label>Gider referansı <DxTextBox @bind-Text="expenseReference" NullText="GIDER-01" /></label>
+        <label>Gider türü <DxTextBox @bind-Text="category" NullText="Kargo / kırtasiye" /></label>
+        <label>Tutar (TL) <DxSpinEdit @bind-Value="amount" MinValue="0m" /></label>
+    </div>
+    <div class="actions">
+        <DxButton Text="Gideri kaydet" Click="Expense" />
+        <DxButton Text="Sayım öncesi gideri sil" RenderStyle="ButtonRenderStyle.Danger" Click="DeleteExpense" />
+    </div>
+    <DxGrid Data="@expenses" PageSize="6">
+        <Columns>
+            <DxGridDataColumn FieldName="Reference" Caption="Referans" />
+            <DxGridDataColumn FieldName="Category" Caption="Gider türü" />
+            <DxGridDataColumn FieldName="Amount" Caption="Tutar (TL)" DisplayFormat="N2" />
+        </Columns>
+    </DxGrid>
+</section>
+<section class="panel">
+    <h2>Kasa sayımı</h2>
+    <div class="fields">
+        <label>Sayım referansı <DxTextBox @bind-Text="countReference" NullText="KASA-01" /></label>
+        <label>Açılış nakdi (TL) <DxSpinEdit @bind-Value="opening" MinValue="0m" /></label>
+        <label>Sayılan nakit (TL) <DxSpinEdit @bind-Value="counted" MinValue="0m" /></label>
+    </div>
+    <DxButton Text="Sayım sonucunu kaydet" Click="Count" />
+    <StatusMessage Text="@Message" IsError="@HasError" />
+    <DxGrid Data="@counts" PageSize="6">
+        <Columns>
+            <DxGridDataColumn FieldName="Reference" Caption="Referans" />
+            <DxGridDataColumn FieldName="Opening" Caption="Açılış (TL)" DisplayFormat="N2" />
+            <DxGridDataColumn FieldName="Expected" Caption="Beklenen (TL)" DisplayFormat="N2" />
+            <DxGridDataColumn FieldName="Counted" Caption="Sayılan (TL)" DisplayFormat="N2" />
+            <DxGridDataColumn FieldName="Difference" Caption="Fark (TL)" DisplayFormat="N2" />
+            <DxGridDataColumn FieldName="Status" Caption="Mutabakat durumu" />
+        </Columns>
+    </DxGrid>
+</section>
+
+@code {
+    private DateTime selectedDate;
+    private DateOnly Day => DateOnly.FromDateTime(selectedDate);
+    private string? expenseReference, category, countReference;
+    private decimal amount, opening, counted;
+    private CashSummary summary = new(0, 0, 0, 0, 0);
+    private IReadOnlyList<Expense> expenses = [];
+    private IReadOnlyList<CashCount> counts = [];
+
+    protected override void OnInitialized()
+    {
+        selectedDate = Database.Today.ToDateTime(TimeOnly.MinValue);
+        Reload();
+    }
+
+    private void Reload() => (summary, expenses, counts) = (Finance.Summary(Day), Finance.Expenses(Day), Finance.Counts(Day));
+    private void Load() => Run(Reload, "Gün özeti getirildi.");
+
+    private void Expense() => Run(() =>
+    {
+        Finance.RecordExpense(expenseReference, category, amount);
+        selectedDate = Database.Today.ToDateTime(TimeOnly.MinValue);
+        Reload();
+    }, "Nakit gider kaydedildi.");
+
+    private void DeleteExpense() => Run(() =>
+    {
+        Finance.Delete(expenseReference);
+        expenseReference = null;
+        Reload();
+    }, "Gider kaydı silindi.");
+
+    private void Count() => Run(() =>
+    {
+        Finance.Reconcile(countReference, Day, opening, counted);
+        Reload();
+    }, "Kasa sayımı kaydedildi.");
+}

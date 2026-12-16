@@ -21,7 +21,7 @@ internal static class Program
 
         var database = new Database(dataPath, TimeProvider.System);
         database.Initialize(Catalog.Schema, Inventory.Schema, Procurement.Schema, Quality.Schema,
-            Sales.Schema, Prescriptions.Schema, Reconciliation.Schema);
+            Sales.Schema, Prescriptions.Schema, Reconciliation.Schema, Finance.Schema);
 
         var catalog = new Catalog(database);
         var inventory = new Inventory(database);
@@ -30,7 +30,9 @@ internal static class Program
         var sales = new Sales(database, inventory);
         var prescriptions = new Prescriptions(database);
         var reconciliation = new Reconciliation(database);
+        var finance = new Finance(database);
 
-        Application.Run(new MainForm(catalog, inventory, procurement, quality, sales, prescriptions, reconciliation));
+        Application.Run(new MainForm(catalog, inventory, procurement, quality, sales,
+            prescriptions, reconciliation, finance, database));
     }
 }

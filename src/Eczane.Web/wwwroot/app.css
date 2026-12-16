@@ -19,3 +19,7 @@ h2{font-size:1.2rem;margin:0 0 .8rem}
 .actions{display:flex;flex-wrap:wrap;gap:.5rem}
 select,input:not([type=checkbox]){max-width:100%}
 @media(max-width:760px){.shell{display:block}aside{padding:.85rem}nav{display:flex;gap:.3rem;flex-wrap:wrap}.brand{margin-bottom:.6rem}main{padding:1rem}.panel{padding:.8rem}}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(8rem,1fr));gap:.7rem;margin:1rem 0 0}
+.metrics>div{padding:.75rem;background:#eef5ef;border-radius:.5rem;color:#32564a}
+.metrics strong{display:block;font-size:1.15rem;color:#152f29}
+.actions+.dxbl-grid,.panel>.dxbl-grid{margin-top:.85rem}
