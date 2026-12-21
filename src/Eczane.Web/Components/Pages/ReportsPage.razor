@@ -1,0 +1,48 @@
+@page "/rapor"
+@inject Reports Reports
+<PageTitle>Raporlar · Eczane Yönetimi</PageTitle>
+
+<h1>Raporlar</h1>
+<p class="intro">Asgari stok seviyeleri, sipariş önerileri, ilk çıkacak (FEFO) raf stokları ve çok biçimli dışa aktarma.</p>
+<section class="panel">
+    <h2>Stok seviyeleri</h2>
+    <div class="actions">
+        <a href="/rapor/stok.csv" download>CSV olarak indir (.csv)</a>
+        <span>·</span>
+        <a href="/rapor/ozet.txt" download>Yönetici özeti indir (.txt)</a>
+    </div>
+    <div class="metrics">
+        <div>Ürün kartı<strong>@levels.Count</strong></div>
+        <div>Asgarinin altında<strong>@levels.Count(row => row.BelowMinimum)</strong></div>
+        <div>Karantinadaki adet<strong>@levels.Sum(row => row.Quarantined)</strong></div>
+    </div>
+    <DxGrid Data="@levels" PageSize="10" ShowFilterRow="true">
+        <Columns>
+            <DxGridDataColumn FieldName="Gtin" Caption="GTIN" />
+            <DxGridDataColumn FieldName="Name" Caption="Ürün" />
+            <DxGridDataColumn FieldName="Minimum" Caption="Asgari stok" />
+            <DxGridDataColumn FieldName="Saleable" Caption="Satılabilir" />
+            <DxGridDataColumn FieldName="Quarantined" Caption="Karantina" />
+            <DxGridDataColumn FieldName="OrderSuggestion" Caption="Sipariş önerisi" />
+        </Columns>
+    </DxGrid>
+</section>
+<section class="panel">
+    <h2>Önce tarihi dolacak raf stoku (FEFO)</h2>
+    <DxGrid Data="@fefo" PageSize="10">
+        <Columns>
+            <DxGridDataColumn FieldName="Id" Caption="Stok no." />
+            <DxGridDataColumn FieldName="Name" Caption="Ürün" />
+            <DxGridDataColumn FieldName="Serial" Caption="Seri" />
+            <DxGridDataColumn FieldName="Lot" Caption="Parti" />
+            <DxGridDataColumn FieldName="Expiry" Caption="SKT" DisplayFormat="dd.MM.yyyy" SortIndex="0" />
+        </Columns>
+    </DxGrid>
+</section>
+
+@code {
+    private IReadOnlyList<StockLevel> levels = [];
+    private IReadOnlyList<StockItem> fefo = [];
+
+    protected override void OnInitialized() => (levels, fefo) = (Reports.Levels(), Reports.Fefo());
+}

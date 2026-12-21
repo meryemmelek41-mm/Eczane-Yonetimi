@@ -23,9 +23,15 @@ builder.Services.AddSingleton<Sales>();
 builder.Services.AddSingleton<Prescriptions>();
 builder.Services.AddSingleton<Reconciliation>();
 builder.Services.AddSingleton<Finance>();
+builder.Services.AddSingleton<Reports>();
+builder.Services.AddSingleton<PharmacyAiService>();
 
 var app = builder.Build();
 app.UseAntiforgery();
 app.MapStaticAssets();
+app.MapGet("/rapor/stok.csv", (Reports reports) =>
+    Results.File(reports.Csv(), "text/csv; charset=utf-8", "eczane-stok.csv"));
+app.MapGet("/rapor/ozet.txt", (Reports reports) =>
+    Results.File(reports.ExportWith(new TextSummaryReportExporter()), "text/plain; charset=utf-8", "eczane-ozet.txt"));
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 app.Run();

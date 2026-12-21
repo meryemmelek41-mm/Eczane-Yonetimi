@@ -14,9 +14,10 @@ public sealed class MainForm : XtraForm
     private readonly List<ModuleViewBase> views = [];
 
     public MainForm(Catalog catalog, Inventory inventory, Procurement procurement, Quality quality,
-        Sales sales, Prescriptions prescriptions, Reconciliation reconciliation, Finance finance, Database database)
+        Sales sales, Prescriptions prescriptions, Reconciliation reconciliation, Finance finance,
+        Reports reports, PharmacyAiService aiService, Database database)
     {
-        services = [catalog, inventory, procurement, quality, sales, prescriptions, reconciliation, finance];
+        services = [catalog, inventory, procurement, quality, sales, prescriptions, reconciliation, finance, reports, aiService];
 
         Text = "Eczane Yönetimi — DevExpress Masaüstü Otomasyonu";
         StartPosition = FormStartPosition.CenterScreen;
@@ -63,6 +64,8 @@ public sealed class MainForm : XtraForm
         AddTab(tabs, "6. Reçete İş Akışı", new PrescriptionView(prescriptions, catalog));
         AddTab(tabs, "7. Kurum Bildirim Takibi", new ReconciliationView(reconciliation));
         AddTab(tabs, "8. Kasa ve Giderler", new FinanceView(finance, database));
+        AddTab(tabs, "9. Raporlar ve FEFO", new ReportsView(reports));
+        AddTab(tabs, "10. Yapay Zeka Asistanı", new AiAssistantView(aiService, prescriptions));
 
         tabs.SelectedPageChanged += (_, e) =>
         {

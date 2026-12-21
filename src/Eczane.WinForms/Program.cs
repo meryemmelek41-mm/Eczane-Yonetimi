@@ -31,8 +31,10 @@ internal static class Program
         var prescriptions = new Prescriptions(database);
         var reconciliation = new Reconciliation(database);
         var finance = new Finance(database);
+        var reports = new Reports(database);
+        var aiService = new PharmacyAiService(database, reports, quality, sales, prescriptions, reconciliation);
 
         Application.Run(new MainForm(catalog, inventory, procurement, quality, sales,
-            prescriptions, reconciliation, finance, database));
+            prescriptions, reconciliation, finance, reports, aiService, database));
     }
 }

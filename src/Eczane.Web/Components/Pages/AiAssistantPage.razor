@@ -1,0 +1,89 @@
+@page "/asistan"
+@inherits WorkPage
+@inject PharmacyAiService AiService
+<PageTitle>Yapay zeka asistanı · Eczane Yönetimi</PageTitle>
+
+<h1>Yapay zeka eczane asistanı</h1>
+<p class="intro">Google Gemini (gemini-4-hydrogen · HttpClient) ve yerel karar motoru ile canlı stok, miyad, yok-ilaç ve hasta bilgilendirme asistanı.</p>
+
+<section class="panel">
+    <h2>API bağlantısı (isteğe bağlı oturum anahtarı · GitHub'a kaydedilmez)</h2>
+    <div class="fields">
+        <label>GEMINI_API_KEY <DxTextBox @bind-Text="sessionKey" Password="true" NullText="Ortam değişkeni veya .env yoksa buraya girilebilir" /></label>
+    </div>
+    <div class="actions">
+        <DxButton Text="Oturum anahtarını uygula" Click="ApplyKey" />
+        <DxButton Text="Sohbet bağlamını sıfırla" Click="ResetChat" />
+    </div>
+</section>
+
+<section class="panel">
+    <h2>Hızlı akıllı analizler ve soru-cevap</h2>
+    <div class="fields">
+        <label>Reçete referansı (hasta kartı için) <DxTextBox @bind-Text="prescriptionRef" NullText="DEMO-001" /></label>
+        <label>Doğal dille soru <DxTextBox @bind-Text="question" NullText="Bugün hangi ürünleri acil sipariş geçmeliyim?" /></label>
+    </div>
+    <div class="actions">
+        <DxButton Text="Günlük eczacı aksiyon planı üret" Enabled="@(!busy)" Click="BuildActionPlan" />
+        <DxButton Text="Reçete hasta bilgilendirme kartı üret" Enabled="@(!busy)" Click="BuildPatientCard" />
+        <DxButton Text="Soruyu yanıtla" Enabled="@(!busy)" Click="AskQuestion" />
+    </div>
+    <StatusMessage Text="@Message" IsError="@HasError" />
+</section>
+
+@if (lastResponse is not null)
+{
+    <section class="panel">
+        <h2>Yanıt · @lastResponse.EngineName</h2>
+        <pre style="white-space:pre-wrap;font-family:inherit;margin:0">@lastResponse.Answer</pre>
+    </section>
+}
+
+@code {
+    private string? sessionKey, prescriptionRef, question;
+    private bool busy;
+    private AiResponse? lastResponse;
+
+    private void ApplyKey() => Run(() =>
+    {
+        AiService.SetSessionApiKey(sessionKey);
+    }, AiService.IsCloudConfigured
+        ? "Gemini Bulut API anahtarı yalnızca bu oturum için belleğe alındı."
+        : "Oturum anahtarı temizlendi; yerel karar motoru kullanılacak.");
+
+    private void ResetChat() => Run(() =>
+    {
+        AiService.ResetConversation();
+        lastResponse = null;
+    }, "Sohbet geçmişi sıfırlandı.");
+
+    private Task BuildActionPlan() => ExecuteAsync(
+        () => AiService.GenerateActionPlanAsync(),
+        "Günlük eczacı aksiyon planı hazırlandı.");
+
+    private Task BuildPatientCard() => ExecuteAsync(
+        () => AiService.GeneratePatientCardAsync(prescriptionRef),
+        "Hasta bilgilendirme ve saklama kartı hazırlandı.");
+
+    private Task AskQuestion() => ExecuteAsync(
+        () => AiService.AskQuestionAsync(question),
+        "Yanıt oluşturuldu.");
+
+    private async Task ExecuteAsync(Func<Task<AiResponse>> call, string okText)
+    {
+        busy = true;
+        try
+        {
+            var res = await call();
+            Run(() => lastResponse = res, okText);
+        }
+        catch (RuleException err)
+        {
+            Run(() => throw err, okText);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}
