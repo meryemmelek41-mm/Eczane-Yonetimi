@@ -3,18 +3,28 @@
 <div class="shell">
     <aside>
         <a class="brand" href="/">Eczane Yönetimi</a>
-        <nav aria-label="Ana menü">
-            <NavLink href="/" Match="NavLinkMatch.All">Ürün kataloğu</NavLink>
-            <NavLink href="/stok">Stok ve karekod</NavLink>
-            <NavLink href="/tedarik">Tedarik ve sayım</NavLink>
-            <NavLink href="/kalite">SKT ve soğuk zincir</NavLink>
-            <NavLink href="/satis">Satış ve iade</NavLink>
-            <NavLink href="/recete">Reçete iş akışı</NavLink>
-            <NavLink href="/bildirim">Bildirim takibi</NavLink>
-            <NavLink href="/kasa">Kasa ve giderler</NavLink>
-            <NavLink href="/rapor">Raporlar</NavLink>
-            <NavLink href="/asistan">Yapay zeka asistanı</NavLink>
-        </nav>
+        <AuthorizeView>
+            <Authorized>
+                <nav aria-label="Ana menü">
+                    <NavLink href="/" Match="NavLinkMatch.All">Ürün kataloğu</NavLink>
+                    <NavLink href="/stok">Stok ve karekod</NavLink>
+                    <NavLink href="/tedarik">Tedarik ve sayım</NavLink>
+                    <NavLink href="/satis">Satış ve iade</NavLink>
+                    <NavLink href="/rapor">Raporlar</NavLink>
+                    <NavLink href="/asistan">Yapay zeka asistanı</NavLink>
+                    <AuthorizeView Roles="Eczaci" Context="role">
+                        <Authorized>
+                            <NavLink href="/kalite">SKT ve soğuk zincir</NavLink>
+                            <NavLink href="/recete">Reçete iş akışı</NavLink>
+                            <NavLink href="/bildirim">Bildirim takibi</NavLink>
+                            <NavLink href="/kasa">Kasa ve giderler</NavLink>
+                            <NavLink href="/denetim">Denetim kaydı</NavLink>
+                        </Authorized>
+                    </AuthorizeView>
+                    <a href="/cikis" data-enhance-nav="false">Oturumu kapat</a>
+                </nav>
+            </Authorized>
+        </AuthorizeView>
     </aside>
     <main>
         <div class="environment">Yerel demo · Yalnızca sentetik veri</div>

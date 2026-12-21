@@ -1,0 +1,12 @@
+@page "/cikis"
+@attribute [Authorize]
+@attribute [ExcludeFromInteractiveRouting]
+<PageTitle>Oturumu kapat · Eczane Yönetimi</PageTitle>
+
+<h1>Oturumu kapat</h1>
+<section class="panel">
+    <form method="post" action="/oturum/cikis">
+        <AntiforgeryToken />
+        <DxButton Text="Oturumu kapat" SubmitFormOnClick="true" />
+    </form>
+</section>

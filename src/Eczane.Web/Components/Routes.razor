@@ -1,6 +1,11 @@
 <Router AppAssembly="typeof(Program).Assembly">
     <Found Context="route">
-        <RouteView RouteData="route" DefaultLayout="typeof(MainLayout)" />
+        <AuthorizeRouteView RouteData="route" DefaultLayout="typeof(MainLayout)">
+            <NotAuthorized>
+                <h1>Erişim gerekli</h1>
+                <p><a href="/giris" data-enhance-nav="false">Oturum aç</a></p>
+            </NotAuthorized>
+        </AuthorizeRouteView>
         <FocusOnNavigate RouteData="route" Selector="h1" />
     </Found>
     <NotFound>

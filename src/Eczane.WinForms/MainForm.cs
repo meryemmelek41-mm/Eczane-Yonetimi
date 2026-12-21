@@ -13,33 +13,51 @@ public sealed class MainForm : XtraForm
     private readonly LabelControl summaryBar = new();
     private readonly List<ModuleViewBase> views = [];
 
-    public MainForm(Catalog catalog, Inventory inventory, Procurement procurement, Quality quality,
-        Sales sales, Prescriptions prescriptions, Reconciliation reconciliation, Finance finance,
-        Reports reports, PharmacyAiService aiService, Database database)
-    {
-        services = [catalog, inventory, procurement, quality, sales, prescriptions, reconciliation, finance, reports, aiService];
+    public bool SwitchUserRequested { get; private set; }
 
-        Text = "Eczane Yönetimi — DevExpress Masaüstü Otomasyonu";
+    public MainForm(UserSession session, Catalog catalog, Inventory inventory, Procurement procurement,
+        Quality quality, Sales sales, Prescriptions prescriptions, Reconciliation reconciliation,
+        Finance finance, Reports reports, PharmacyAiService aiService, Audit audit, Database database)
+    {
+        ModuleViewBase.AuditScopeFactory = () => database.As(session.UserName);
+
+        services = session.IsPharmacist
+            ? [catalog, inventory, procurement, quality, sales, prescriptions, reconciliation, finance, reports, aiService, audit]
+            : [catalog, inventory, procurement, sales, reports, aiService];
+
+        Text = $"Eczane Yönetimi — Aktif Oturum: {session.UserName} ({session.RoleDisplayName})";
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(1080, 720);
-        Size = new Size(1240, 800);
+        Size = new Size(1280, 820);
 
         var headerPanel = new Panel
         {
             Dock = DockStyle.Top,
-            Height = 58,
+            Height = 62,
             BackColor = Color.FromArgb(16, 46, 38),
             Padding = new Padding(16, 8, 16, 8)
         };
 
+        var logoutButton = new SimpleButton
+        {
+            Text = "Rol Değiştir / Çıkış",
+            Dock = DockStyle.Right,
+            Width = 155
+        };
+        logoutButton.Click += (_, _) =>
+        {
+            SwitchUserRequested = true;
+            Close();
+        };
+
         var titleLabel = new LabelControl
         {
-            Text = "Eczane Yönetimi  ·  Yerel Masaüstü Uygulaması",
+            Text = $"Eczane Yönetimi  ·  Oturum: {session.UserName} ({session.RoleDisplayName})",
             Dock = DockStyle.Top,
             AutoSizeMode = LabelAutoSizeMode.None,
             Height = 24
         };
-        titleLabel.Appearance.Font = new Font("Segoe UI", 12.5F, FontStyle.Bold);
+        titleLabel.Appearance.Font = new Font("Segoe UI", 12F, FontStyle.Bold);
         titleLabel.Appearance.ForeColor = Color.White;
         titleLabel.Appearance.Options.UseFont = true;
         titleLabel.Appearance.Options.UseForeColor = true;
@@ -47,25 +65,36 @@ public sealed class MainForm : XtraForm
         summaryBar.Dock = DockStyle.Bottom;
         summaryBar.AutoSizeMode = LabelAutoSizeMode.None;
         summaryBar.Height = 18;
-        summaryBar.Appearance.Font = new Font("Segoe UI", 9F);
+        summaryBar.Appearance.Font = new Font("Segoe UI", 8.75F);
         summaryBar.Appearance.ForeColor = Color.FromArgb(208, 232, 220);
         summaryBar.Appearance.Options.UseFont = true;
         summaryBar.Appearance.Options.UseForeColor = true;
 
-        headerPanel.Controls.Add(summaryBar);
-        headerPanel.Controls.Add(titleLabel);
+        var leftHeader = new Panel { Dock = DockStyle.Fill };
+        leftHeader.Controls.Add(summaryBar);
+        leftHeader.Controls.Add(titleLabel);
+
+        headerPanel.Controls.Add(leftHeader);
+        headerPanel.Controls.Add(logoutButton);
+        leftHeader.BringToFront();
 
         var tabs = new XtraTabControl { Dock = DockStyle.Fill };
         AddTab(tabs, "1. Ürün Kataloğu", new CatalogView(catalog));
         AddTab(tabs, "2. Stok ve Karekod", new StockView(inventory));
         AddTab(tabs, "3. Tedarik ve Sayım", new ProcurementView(procurement));
-        AddTab(tabs, "4. SKT ve Soğuk Zincir", new QualityView(quality));
+        if (session.IsPharmacist)
+            AddTab(tabs, "4. SKT ve Soğuk Zincir", new QualityView(quality));
         AddTab(tabs, "5. Satış, İade ve Yok İlaç", new SalesView(sales, inventory));
-        AddTab(tabs, "6. Reçete İş Akışı", new PrescriptionView(prescriptions, catalog));
-        AddTab(tabs, "7. Kurum Bildirim Takibi", new ReconciliationView(reconciliation));
-        AddTab(tabs, "8. Kasa ve Giderler", new FinanceView(finance, database));
+        if (session.IsPharmacist)
+        {
+            AddTab(tabs, "6. Reçete İş Akışı", new PrescriptionView(prescriptions, catalog));
+            AddTab(tabs, "7. Kurum Bildirim Takibi", new ReconciliationView(reconciliation));
+            AddTab(tabs, "8. Kasa ve Giderler", new FinanceView(finance, database));
+        }
         AddTab(tabs, "9. Raporlar ve FEFO", new ReportsView(reports));
         AddTab(tabs, "10. Yapay Zeka Asistanı", new AiAssistantView(aiService, prescriptions));
+        if (session.IsPharmacist)
+            AddTab(tabs, "11. Denetim Kaydı", new AuditView(audit));
 
         tabs.SelectedPageChanged += (_, e) =>
         {
@@ -91,5 +120,5 @@ public sealed class MainForm : XtraForm
     }
 
     private void RefreshSummary() =>
-        summaryBar.Text = string.Join("   |   ", services.Select(service => service.BuildSummary()));
+        summaryBar.Text = string.Join("  |  ", services.Select(service => service.BuildSummary()));
 }

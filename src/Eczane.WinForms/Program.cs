@@ -20,8 +20,9 @@ internal static class Program
             ?? Path.Combine(AppContext.BaseDirectory, "App_Data", "eczane.sqlite");
 
         var database = new Database(dataPath, TimeProvider.System);
-        database.Initialize(Catalog.Schema, Inventory.Schema, Procurement.Schema, Quality.Schema,
-            Sales.Schema, Prescriptions.Schema, Reconciliation.Schema, Finance.Schema);
+        database.Initialize([Catalog.Schema, Inventory.Schema, Procurement.Schema, Quality.Schema,
+            Sales.Schema, Prescriptions.Schema, Reconciliation.Schema, Finance.Schema,
+            Audit.Schema, .. Audit.TriggerSchemas()]);
 
         var catalog = new Catalog(database);
         var inventory = new Inventory(database);
@@ -33,8 +34,22 @@ internal static class Program
         var finance = new Finance(database);
         var reports = new Reports(database);
         var aiService = new PharmacyAiService(database, reports, quality, sales, prescriptions, reconciliation);
+        var audit = new Audit(database);
 
-        Application.Run(new MainForm(catalog, inventory, procurement, quality, sales,
-            prescriptions, reconciliation, finance, reports, aiService, database));
+        var authProvider = new EphemeralAccountProvider();
+
+        while (true)
+        {
+            using var loginForm = new LoginForm(authProvider);
+            if (loginForm.ShowDialog() != DialogResult.OK || loginForm.AuthenticatedSession is not {} session)
+                break;
+
+            using var mainForm = new MainForm(session, catalog, inventory, procurement, quality,
+                sales, prescriptions, reconciliation, finance, reports, aiService, audit, database);
+            Application.Run(mainForm);
+
+            if (!mainForm.SwitchUserRequested)
+                break;
+        }
     }
 }

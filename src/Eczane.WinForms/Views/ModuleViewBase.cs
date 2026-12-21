@@ -35,12 +35,15 @@ public abstract class ModuleViewBase : XtraUserControl
         Controls.Add(statusLabel);
     }
 
+    public static Func<IDisposable>? AuditScopeFactory { get; set; }
+
     public abstract void ReloadData();
 
     protected void RunAction(Action action, string successMessage)
     {
         try
         {
+            using var auditScope = AuditScopeFactory?.Invoke();
             action();
             ReloadData();
             DataChanged?.Invoke();

@@ -1,0 +1,23 @@
+@page "/denetim"
+@attribute [Authorize(Roles = "Eczaci")]
+@inject Audit Audit
+<PageTitle>Denetim kaydı · Eczane Yönetimi</PageTitle>
+
+<h1>Denetim kaydı</h1>
+<section class="panel">
+    <h2>Son 500 veri değişikliği (ekleme · güncelleme · silme)</h2>
+    <DxGrid Data="@entries" PageSize="12" ShowFilterRow="true">
+        <Columns>
+            <DxGridDataColumn FieldName="Actor" Caption="Kullanıcı" />
+            <DxGridDataColumn FieldName="Area" Caption="Tablo" />
+            <DxGridDataColumn FieldName="Action" Caption="İşlem" />
+            <DxGridDataColumn FieldName="Key" Caption="Kayıt anahtarı" />
+            <DxGridDataColumn FieldName="Time" Caption="İşlem zamanı (UTC)" />
+        </Columns>
+    </DxGrid>
+</section>
+
+@code {
+    private IReadOnlyList<AuditEntry> entries = [];
+    protected override void OnInitialized() => entries = Audit.Recent();
+}

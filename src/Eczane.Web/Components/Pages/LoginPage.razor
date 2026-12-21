@@ -1,0 +1,23 @@
+@page "/giris"
+@attribute [ExcludeFromInteractiveRouting]
+<PageTitle>Oturum aç · Eczane Yönetimi</PageTitle>
+
+<h1>Oturum aç</h1>
+<section class="panel">
+    <form method="post" action="/oturum/giris">
+        <AntiforgeryToken />
+        <div class="fields">
+            <label>Kullanıcı adı <input name="name" autocomplete="username" maxlength="40" required /></label>
+            <label>Parola <input type="password" name="password" autocomplete="current-password" maxlength="256" required /></label>
+        </div>
+        <DxButton Text="Oturum aç" SubmitFormOnClick="true" />
+    </form>
+    @if (Failed)
+    {
+        <p class="notice error" role="alert">Kullanıcı adı veya parola geçersiz.</p>
+    }
+</section>
+
+@code {
+    [SupplyParameterFromQuery(Name = "hata")] public bool Failed { get; set; }
+}

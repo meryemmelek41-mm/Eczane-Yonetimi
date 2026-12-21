@@ -1,4 +1,5 @@
 @page "/kasa"
+@attribute [Authorize(Roles = "Eczaci")]
 @inherits WorkPage
 @inject Finance Finance
 @inject Database Database

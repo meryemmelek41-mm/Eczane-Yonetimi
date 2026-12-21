@@ -1,7 +1,11 @@
 using System.Globalization;
+using System.Threading.RateLimiting;
 using DevExpress.Blazor;
 using Eczane.Core;
+using Eczane.Web;
 using Eczane.Web.Components;
+using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Authentication.Cookies;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.UseStaticWebAssets();
@@ -10,10 +14,31 @@ CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.GetCultureInfo("tr-TR");
 
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
 builder.Services.AddDevExpressBlazor();
+builder.Services.AddCascadingAuthenticationState();
+builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(options =>
+{
+    options.LoginPath = "/giris";
+    options.AccessDeniedPath = "/erisim";
+    options.ExpireTimeSpan = TimeSpan.FromHours(2);
+    options.Cookie.SameSite = SameSiteMode.Lax;
+    options.Cookie.SecurePolicy = builder.Configuration.GetValue<bool>("Eczane:DemoAccess")
+        ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
+});
+builder.Services.AddAuthorization();
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("giris", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "yerel",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
+});
+
+var accounts = new LocalAccounts(builder.Configuration);
 var dataPath = builder.Configuration["Eczane:Database"]
     ?? Path.Combine(builder.Environment.ContentRootPath, "App_Data", "eczane.sqlite");
 var database = new Database(dataPath, TimeProvider.System);
-database.Initialize(Catalog.Schema, Inventory.Schema, Procurement.Schema, Quality.Schema, Sales.Schema, Prescriptions.Schema, Reconciliation.Schema, Finance.Schema);
+database.Initialize([Catalog.Schema, Inventory.Schema, Procurement.Schema, Quality.Schema, Sales.Schema,
+    Prescriptions.Schema, Reconciliation.Schema, Finance.Schema, Audit.Schema, .. Audit.TriggerSchemas()]);
 builder.Services.AddSingleton(database);
 builder.Services.AddSingleton<Catalog>();
 builder.Services.AddSingleton<Inventory>();
@@ -25,13 +50,20 @@ builder.Services.AddSingleton<Reconciliation>();
 builder.Services.AddSingleton<Finance>();
 builder.Services.AddSingleton<Reports>();
 builder.Services.AddSingleton<PharmacyAiService>();
+builder.Services.AddSingleton<Audit>();
 
 var app = builder.Build();
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseRateLimiter();
 app.UseAntiforgery();
+app.MapPost("/oturum/giris", (HttpContext context, IAntiforgery antiforgery) =>
+    accounts.SignIn(context, antiforgery)).RequireRateLimiting("giris");
+app.MapPost("/oturum/cikis", LocalAccounts.SignOut).RequireAuthorization();
 app.MapStaticAssets();
 app.MapGet("/rapor/stok.csv", (Reports reports) =>
-    Results.File(reports.Csv(), "text/csv; charset=utf-8", "eczane-stok.csv"));
+    Results.File(reports.Csv(), "text/csv; charset=utf-8", "eczane-stok.csv")).RequireAuthorization();
 app.MapGet("/rapor/ozet.txt", (Reports reports) =>
-    Results.File(reports.ExportWith(new TextSummaryReportExporter()), "text/plain; charset=utf-8", "eczane-ozet.txt"));
+    Results.File(reports.ExportWith(new TextSummaryReportExporter()), "text/plain; charset=utf-8", "eczane-ozet.txt")).RequireAuthorization();
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 app.Run();

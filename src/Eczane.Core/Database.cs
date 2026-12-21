@@ -4,6 +4,20 @@ namespace Eczane.Core;
 
 public sealed class Database(string path, TimeProvider clock)
 {
+    private readonly AsyncLocal<string?> actor = new();
+
+    public IDisposable As(string name)
+    {
+        var previous = actor.Value;
+        actor.Value = name;
+        return new ActorScope(() => actor.Value = previous);
+    }
+
+    private sealed class ActorScope(Action reset) : IDisposable
+    {
+        public void Dispose() => reset();
+    }
+
     public DateTimeOffset Now => clock.GetUtcNow();
 
     public DateOnly Today => DateOnly.FromDateTime(
@@ -17,6 +31,7 @@ public sealed class Database(string path, TimeProvider clock)
             ForeignKeys = true,
             DefaultTimeout = 15
         }.ToString());
+        connection.CreateFunction("eczane_actor", () => actor.Value ?? "sistem");
         connection.Open();
         return connection;
     }
