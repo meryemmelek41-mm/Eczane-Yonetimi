@@ -44,6 +44,10 @@ public sealed class Database(string path, TimeProvider clock)
         command.CommandText = "PRAGMA journal_mode=WAL;";
         command.ExecuteScalar();
         using var transaction = connection.BeginTransaction();
+        using var id = connection.Command("PRAGMA application_id;", transaction);
+        if (id.ExecuteScalar() is not long appId || (appId != 0 && appId != Backups.ApplicationId))
+            throw new RuleException("Bu SQLite dosyası Eczane Yönetimi biçiminde değil.");
+        connection.Execute($"PRAGMA application_id={Backups.ApplicationId};", transaction);
         foreach (var schema in schemas)
             connection.Execute(schema, transaction);
         transaction.Commit();

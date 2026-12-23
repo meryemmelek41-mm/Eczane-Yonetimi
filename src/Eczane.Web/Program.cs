@@ -33,9 +33,35 @@ builder.Services.AddRateLimiter(options =>
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
 });
 
-var accounts = new LocalAccounts(builder.Configuration);
 var dataPath = builder.Configuration["Eczane:Database"]
     ?? Path.Combine(builder.Environment.ContentRootPath, "App_Data", "eczane.sqlite");
+var backups = new Backups(dataPath, TimeProvider.System);
+using var maintenanceLock = backups.AcquireMaintenanceLock();
+
+try
+{
+    if (builder.Configuration["backup"] is {} backupFile)
+    {
+        Console.WriteLine($"Yedek oluşturuldu. {backups.Backup(backupFile)}");
+        return;
+    }
+    if (builder.Configuration["restore"] is {} restoreFile)
+    {
+        var previous = backups.Restore(restoreFile);
+        Console.WriteLine("Yedek geri yüklendi.");
+        if (previous is not null)
+            Console.WriteLine($"Önceki veritabanının yedeği. {previous}");
+        return;
+    }
+}
+catch (Exception error) when (error is RuleException or IOException or Microsoft.Data.Sqlite.SqliteException)
+{
+    Console.Error.WriteLine(error.Message);
+    Environment.ExitCode = 1;
+    return;
+}
+
+var accounts = new LocalAccounts(builder.Configuration);
 var database = new Database(dataPath, TimeProvider.System);
 database.Initialize([Catalog.Schema, Inventory.Schema, Procurement.Schema, Quality.Schema, Sales.Schema,
     Prescriptions.Schema, Reconciliation.Schema, Finance.Schema, Audit.Schema, .. Audit.TriggerSchemas()]);

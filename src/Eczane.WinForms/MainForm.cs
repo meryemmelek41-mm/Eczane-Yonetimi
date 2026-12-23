@@ -17,7 +17,8 @@ public sealed class MainForm : XtraForm
 
     public MainForm(UserSession session, Catalog catalog, Inventory inventory, Procurement procurement,
         Quality quality, Sales sales, Prescriptions prescriptions, Reconciliation reconciliation,
-        Finance finance, Reports reports, PharmacyAiService aiService, Audit audit, Database database)
+        Finance finance, Reports reports, PharmacyAiService aiService, Audit audit,
+        IBackupService backups, Database database, Action onDatabaseRestored)
     {
         ModuleViewBase.AuditScopeFactory = () => database.As(session.UserName);
 
@@ -94,7 +95,13 @@ public sealed class MainForm : XtraForm
         AddTab(tabs, "9. Raporlar ve FEFO", new ReportsView(reports));
         AddTab(tabs, "10. Yapay Zeka Asistanı", new AiAssistantView(aiService, prescriptions));
         if (session.IsPharmacist)
-            AddTab(tabs, "11. Denetim Kaydı", new AuditView(audit));
+            AddTab(tabs, "11. Denetim ve Yedekleme", new AuditView(audit, backups, () =>
+            {
+                onDatabaseRestored();
+                foreach (var view in views)
+                    view.ReloadData();
+                RefreshSummary();
+            }));
 
         tabs.SelectedPageChanged += (_, e) =>
         {
