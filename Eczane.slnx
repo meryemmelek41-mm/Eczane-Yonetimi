@@ -4,4 +4,7 @@
     <Project Path="src/Eczane.WinForms/Eczane.WinForms.csproj" />
     <Project Path="src/Eczane.Web/Eczane.Web.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Eczane.Checks/Eczane.Checks.csproj" />
+  </Folder>
 </Solution>

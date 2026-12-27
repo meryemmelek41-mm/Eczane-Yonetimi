@@ -1,0 +1,20 @@
+name: Derleme ve veri kontrolleri
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  kontrol:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet restore Eczane.slnx
+      - run: dotnet build Eczane.slnx --no-restore
+      - run: dotnet run --project tests/Eczane.Checks --no-build
