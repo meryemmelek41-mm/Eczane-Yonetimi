@@ -3,6 +3,8 @@ using System.Windows.Forms;
 using DevExpress.XtraEditors;
 using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
+using DevExpress.XtraPrinting;
+using DevExpress.XtraPrintingLinks;
 using Eczane.Core;
 
 namespace Eczane.WinForms.Views;
@@ -48,6 +50,7 @@ public sealed class ReportsView : ModuleViewBase
             buttonsFlow.Controls.Add(CreateButton($"Dışa aktar: {currentExporter.FormatName}",
                 (_, _) => ExportReport(currentExporter)));
         }
+        buttonsFlow.Controls.Add(CreateButton("PDF Rapor İndir (.pdf)", (_, _) => ExportCombinedPdf()));
 
         topGroup.Controls.Add(buttonsFlow);
         topGroup.Controls.Add(metricsLabel);
@@ -137,5 +140,75 @@ public sealed class ReportsView : ModuleViewBase
             var bytes = reports.ExportWith(exporter);
             File.WriteAllBytes(dialog.FileName, bytes);
         }, $"{exporter.FormatName} başarıyla kaydedildi: {dialog.FileName}");
+    }
+
+    private void ExportCombinedPdf()
+    {
+        using var dialog = new SaveFileDialog
+        {
+            Title = "PDF Rapor İndir (.pdf)",
+            FileName = $"eczane-rapor-{DateTime.Now:yyyyMMdd}.pdf",
+            Filter = "PDF Belgesi (*.pdf)|*.pdf"
+        };
+        if (dialog.ShowDialog(this) != DialogResult.OK)
+            return;
+
+        RunAction(() =>
+        {
+            using var printingSystem = new PrintingSystem();
+            using var compositeLink = new CompositeLink(printingSystem)
+            {
+                Margins = new System.Drawing.Printing.Margins(35, 35, 50, 45),
+                PaperKind = DevExpress.Drawing.Printing.DXPaperKind.A4,
+                Landscape = true
+            };
+
+            var header = new Link(printingSystem);
+            header.CreateDetailArea += (_, e) =>
+            {
+                var titleBrick = e.Graph.DrawString(
+                    "Eczane Yönetimi Otomasyonu — Stok Seviyeleri ve FEFO Raporu",
+                    Color.FromArgb(16, 46, 38),
+                    new RectangleF(0, 0, 1000, 28),
+                    BorderSide.None);
+                titleBrick.Font = new Font("Segoe UI", 14F, FontStyle.Bold);
+
+                var infoBrick = e.Graph.DrawString(
+                    $"Tarih: {DateTime.Now:dd.MM.yyyy HH:mm}   |   {metricsLabel.Text}",
+                    Color.FromArgb(60, 60, 60),
+                    new RectangleF(0, 30, 1000, 20),
+                    BorderSide.None);
+                infoBrick.Font = new Font("Segoe UI", 9.5F, FontStyle.Regular);
+            };
+
+            var levelsTitle = new Link(printingSystem);
+            levelsTitle.CreateDetailArea += (_, e) =>
+            {
+                var brick = e.Graph.DrawString(
+                    "1) Asgari Stok Seviyeleri ve Sipariş Önerileri",
+                    Color.FromArgb(21, 47, 41),
+                    new RectangleF(0, 12, 600, 22),
+                    BorderSide.None);
+                brick.Font = new Font("Segoe UI", 11F, FontStyle.Bold);
+            };
+
+            var fefoTitle = new Link(printingSystem);
+            fefoTitle.CreateDetailArea += (_, e) =>
+            {
+                var brick = e.Graph.DrawString(
+                    "2) FEFO — Önce Tarihi Dolacak Satılabilir Raf Stokları",
+                    Color.FromArgb(21, 47, 41),
+                    new RectangleF(0, 18, 600, 22),
+                    BorderSide.None);
+                brick.Font = new Font("Segoe UI", 11F, FontStyle.Bold);
+            };
+
+            using var levelsLink = new PrintableComponentLink(printingSystem) { Component = levelsGrid };
+            using var fefoLink = new PrintableComponentLink(printingSystem) { Component = fefoGrid };
+
+            compositeLink.Links.AddRange([header, levelsTitle, levelsLink, fefoTitle, fefoLink]);
+            compositeLink.CreateDocument();
+            printingSystem.ExportToPdf(dialog.FileName);
+        }, $"PDF raporu başarıyla kaydedildi: {dialog.FileName}");
     }
 }

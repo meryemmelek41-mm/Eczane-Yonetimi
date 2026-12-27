@@ -10,3 +10,5 @@ DevExpress_License.txt
 appsettings.Local.json
 .env
 *.sqlite.lock
+publish/
+installer/output/
