@@ -26,7 +26,7 @@ Türkiye’deki bir serbest eczane için **C#**, **.NET 10**, **Windows Forms (D
 | **Çekirdek İş Mantığı ve Veri Erişimi** | `src/Eczane.Core` | C# / .NET 10, `Microsoft.Data.Sqlite` (ADO.NET, WAL, Foreign Keys, Triggers), `HttpClient` (Gemini Interactions API) |
 | **Masaüstü Arayüz (Ana Uygulama)** | `src/Eczane.WinForms` | Windows Forms, **DevExpress WinForms 26.1** (`XtraForm`, `XtraUserControl`, `XtraTabControl`, `GridControl`, `LookUpEdit`, `DateEdit`, `SpinEdit`, `MemoEdit`) |
 | **Yardımcı Web Arayüzü** | `src/Eczane.Web` | ASP.NET Core Blazor Interactive Server, DevExpress Blazor 26.1 |
-| **Otomatik Doğrulama Testleri** | `tests/Eczane.Checks` | 35+ uçtan uca iş kuralı, OOP, güvenlik, yapay zeka ve yedekleme kabul kontrolü |
+| **Otomatik Doğrulama Testleri** | `tests/Eczane.Checks` | 48 uçtan uca iş kuralı, OOP, güvenlik, yapay zeka ve yedekleme kabul kontrolü |
 
 ### Nesne Tabanlı Programlama (OOP) Yapısı
 - **Arayüzler (`interface`):** `IModuleService`, `ICodeDeletable`, `IReportExporter`, `IAiAssistant`, `IAuthProvider`, `IBackupService`
@@ -68,6 +68,7 @@ dotnet run --project tests/Eczane.Checks
 
 ## Dokümantasyon
 
+- [Dönem Projesi Yazılı Rapor Taslağı (ER & UML dahil)](docs/RAPOR.md)
 - [12 Aşamalı Geliştirme Geçmişi](docs/PAKETLER.md)
 - [Sentetik Örnek Demo Akışı](docs/ORNEK.md)
 - [Türkiye Serbest Eczane Gereksinimleri ve Resmî Kaynaklar](docs/ARASTIRMA.md)
