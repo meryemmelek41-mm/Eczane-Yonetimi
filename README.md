@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="src/Eczane.WinForms/Assets/logo.png" alt="Eczane Yönetimi Otomasyonu Logosu" width="108" />
+</p>
+
 # Eczane Yönetimi Otomasyonu
 
 Türkiye’deki bir serbest eczane için **C#**, **.NET 10**, **Windows Forms (DevExpress WinForms 26.1)**, **SQLite (ADO.NET)** ve **Google Gemini Yapay Zeka API (`HttpClient`)** kullanılarak nesne tabanlı (OOP) ve katmanlı mimaride geliştirilen masaüstü (ve yardımcı web) eczane otomasyon uygulaması.

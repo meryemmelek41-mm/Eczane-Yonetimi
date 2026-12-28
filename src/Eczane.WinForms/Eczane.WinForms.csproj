@@ -7,8 +7,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
+    <Content Include="Assets\app.ico" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="DevExpress.Win" Version="26.1.*" />
     <ProjectReference Include="../Eczane.Core/Eczane.Core.csproj" />
   </ItemGroup>

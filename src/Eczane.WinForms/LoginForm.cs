@@ -19,6 +19,7 @@ public sealed class LoginForm : XtraForm
         this.authProvider = authProvider;
 
         Text = "Oturum Aç — Eczane Yönetimi";
+        Icon = MainForm.LoadAppIcon();
         StartPosition = FormStartPosition.CenterScreen;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;

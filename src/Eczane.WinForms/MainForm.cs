@@ -27,6 +27,7 @@ public sealed class MainForm : XtraForm
             : [catalog, inventory, procurement, sales, reports, aiService];
 
         Text = $"Eczane Yönetimi — Aktif Oturum: {session.UserName} ({session.RoleDisplayName})";
+        Icon = LoadAppIcon();
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(1080, 720);
         Size = new Size(1280, 820);
@@ -130,4 +131,20 @@ public sealed class MainForm : XtraForm
 
     private void RefreshSummary() =>
         summaryBar.Text = string.Join("  |  ", services.Select(service => service.BuildSummary()));
+
+    internal static Icon? LoadAppIcon()
+    {
+        try
+        {
+            var iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "app.ico");
+            if (File.Exists(iconPath))
+                return new Icon(iconPath);
+            var exePath = Application.ExecutablePath;
+            return File.Exists(exePath) ? Icon.ExtractAssociatedIcon(exePath) : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
 }
