@@ -81,7 +81,7 @@ public sealed class MainForm : XtraForm
 
         var tabs = new XtraTabControl { Dock = DockStyle.Fill };
         AddTab(tabs, "1. Ürün Kataloğu", new CatalogView(catalog));
-        AddTab(tabs, "2. Stok ve Karekod", new StockView(inventory));
+        AddTab(tabs, "2. Stok ve Karekod", new StockView(inventory, catalog));
         AddTab(tabs, "3. Tedarik ve Sayım", new ProcurementView(procurement));
         if (session.IsPharmacist)
             AddTab(tabs, "4. SKT ve Soğuk Zincir", new QualityView(quality));

@@ -10,6 +10,7 @@ namespace Eczane.WinForms.Views;
 public sealed class StockView : ModuleViewBase
 {
     private readonly Inventory inventory;
+    private readonly Catalog catalog;
     private readonly TextEdit scanEdit = new();
     private readonly TextEdit referenceEdit = new();
     private readonly GridControl stockGrid;
@@ -17,18 +18,28 @@ public sealed class StockView : ModuleViewBase
     private readonly GridControl movementGrid;
     private readonly GridView movementView;
 
-    public StockView(Inventory inventory)
+    public StockView(Inventory inventory, Catalog catalog)
     {
         this.inventory = inventory;
+        this.catalog = catalog;
 
-        scanEdit.Properties.NullValuePrompt = "(01)08690000000005(21)DEMO01(17)301231(10)PARTIA";
+        scanEdit.Properties.NullValuePrompt = "GS1 karekod okut veya yapıştır (Enter ile anında kaydet)";
+        scanEdit.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode == Keys.Enter)
+            {
+                e.SuppressKeyPress = true;
+                ReceiveBox();
+            }
+        };
+        referenceEdit.Text = $"GIRIS-{DateTime.Now:HHmm}";
         referenceEdit.Properties.NullValuePrompt = "GIRIS-01";
 
         var receiveGroup = new GroupControl
         {
-            Text = "Kutu Kabulü (GS1 DataMatrix Karekod)",
+            Text = "Kutu Kabulü (GS1 DataMatrix Karekod · USB Okuyucu / Enter Destekli)",
             Dock = DockStyle.Top,
-            Height = 145,
+            Height = 148,
             Padding = new Padding(10)
         };
 
@@ -37,15 +48,16 @@ public sealed class StockView : ModuleViewBase
             Dock = DockStyle.Top,
             Height = 62
         };
-        fieldsFlow.Controls.Add(CreateLabeledField("GS1 karekodu", scanEdit, 430));
-        fieldsFlow.Controls.Add(CreateLabeledField("Giriş referansı", referenceEdit, 200));
+        fieldsFlow.Controls.Add(CreateLabeledField("GS1 karekodu", scanEdit, 450));
+        fieldsFlow.Controls.Add(CreateLabeledField("Giriş referansı", referenceEdit, 180));
 
         var actionsFlow = new FlowLayoutPanel
         {
             Dock = DockStyle.Bottom,
             Height = 40
         };
-        actionsFlow.Controls.Add(CreateButton("Kutuyu kaydet", (_, _) => ReceiveBox()));
+        actionsFlow.Controls.Add(CreateButton("Kutuyu kaydet (Enter)", (_, _) => ReceiveBox()));
+        actionsFlow.Controls.Add(CreateButton("Kameradan okutma bilgisi", (_, _) => ShowCameraHint()));
 
         receiveGroup.Controls.Add(actionsFlow);
         receiveGroup.Controls.Add(fieldsFlow);
@@ -113,8 +125,18 @@ public sealed class StockView : ModuleViewBase
 
     private void ReceiveBox() => RunAction(() =>
     {
-        inventory.ReceiveBox(scanEdit.Text, referenceEdit.Text);
+        var raw = scanEdit.Text;
+        var gtin = Barcode.TryExtractGtin(raw);
+        if (gtin is not null && !catalog.Products().Any(p => p.Gtin == gtin))
+        {
+            if (!PromptQuickAddProduct(gtin))
+                throw new RuleException($"Önce {gtin} için ürün kartı oluşturulmalı.");
+        }
+
+        inventory.ReceiveBox(raw, string.IsNullOrWhiteSpace(referenceEdit.Text)
+            ? $"GIRIS-{DateTime.Now:HHmm}" : referenceEdit.Text);
         scanEdit.Text = string.Empty;
+        scanEdit.Focus();
         if (inventory.LastFulfilledShortages > 0)
         {
             XtraMessageBox.Show(this,
@@ -122,4 +144,52 @@ public sealed class StockView : ModuleViewBase
                 "Yok İlaç Talep Radarı Bildirimi", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
     }, "Kutu stoka eklendi.");
+
+    private bool PromptQuickAddProduct(string gtin)
+    {
+        using var dialog = new XtraForm
+        {
+            Text = "Katalogda Olmayan İlaç — Hızlı Ekle",
+            StartPosition = FormStartPosition.CenterParent,
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            MaximizeBox = false,
+            MinimizeBox = false,
+            Size = new Size(420, 290)
+        };
+        var nameEdit = new TextEdit { Dock = DockStyle.Top };
+        nameEdit.Properties.NullValuePrompt = "Örn: Ağrı Kesici 500 mg";
+        var formEdit = new TextEdit { Text = "Kutu", Dock = DockStyle.Top };
+        var priceEdit = new SpinEdit { EditValue = 100m, Dock = DockStyle.Top };
+        priceEdit.Properties.MinValue = 0m;
+        priceEdit.Properties.DisplayFormat.FormatString = "N2";
+        var minEdit = new SpinEdit { EditValue = 5, Dock = DockStyle.Top };
+        minEdit.Properties.IsFloatValue = false;
+        minEdit.Properties.MinValue = 0;
+
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(14), ColumnCount = 1, RowCount = 9 };
+        layout.Controls.Add(new LabelControl { Text = $"GTIN: {gtin} (katalogda bulunamadı — bilgileri girip ekle)", AutoSizeMode = LabelAutoSizeMode.Vertical });
+        layout.Controls.Add(new LabelControl { Text = "Ürün adı" });
+        layout.Controls.Add(nameEdit);
+        layout.Controls.Add(new LabelControl { Text = "Form / Kategori" });
+        layout.Controls.Add(formEdit);
+        layout.Controls.Add(new LabelControl { Text = "Satış fiyatı (TL)" });
+        layout.Controls.Add(priceEdit);
+        layout.Controls.Add(new LabelControl { Text = "Asgari stok" });
+        layout.Controls.Add(minEdit);
+
+        var okBtn = new SimpleButton { Text = "Kataloğa Ekle ve Devam Et", Dock = DockStyle.Bottom, Height = 36, DialogResult = DialogResult.OK };
+        dialog.AcceptButton = okBtn;
+        dialog.Controls.Add(layout);
+        dialog.Controls.Add(okBtn);
+
+        if (dialog.ShowDialog(this) != DialogResult.OK)
+            return false;
+
+        catalog.Save(gtin, nameEdit.Text, formEdit.Text, Convert.ToInt32(minEdit.EditValue), Convert.ToDecimal(priceEdit.EditValue), true);
+        return true;
+    }
+
+    private void ShowCameraHint() => XtraMessageBox.Show(this,
+        "Canlı kamera veya telefon fotoğrafıyla gerçek ilaç kutusu karekodu okutmak için yardımcı web arayüzünü (Eczane.Web → /stok) açıp 'Kamera ile karekod oku' veya 'Fotoğraftan oku' butonunu kullanabilirsin.\n\nUSB karekod okuyucun varsa doğrudan 'GS1 karekodu' kutusuna tıklayıp okutman yeterlidir (Enter ile otomatik kaydeder).",
+        "Kamerayla Karekod Okuma", MessageBoxButtons.OK, MessageBoxIcon.Information);
 }

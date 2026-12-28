@@ -50,8 +50,11 @@ internal static class Program
             var reconciliation = new Reconciliation(database);
             var finance = new Finance(database);
             var reports = new Reports(database);
-            var aiService = new PharmacyAiService(database, reports, quality, sales, prescriptions, reconciliation);
+            var aiService = new PharmacyAiService(database, reports, quality, sales, prescriptions, reconciliation, finance: finance);
             var audit = new Audit(database);
+
+            DemoDataSeeder.SeedIfEmpty(database, catalog, inventory, procurement, quality, sales,
+                prescriptions, reconciliation, finance);
 
             var authProvider = new EphemeralAccountProvider();
 

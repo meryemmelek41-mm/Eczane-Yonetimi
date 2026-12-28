@@ -186,7 +186,41 @@ try
         Check(previous is not null && File.Exists(previous), "geri yükleme öncesi güvenlik yedeği");
     }
     Check(catalog.Products().Count == 2 && inventory.Items().Count == 5, "geri yükleme veri doğrulaması");
-    Console.WriteLine("Uçtan uca tüm veri, OOP, güvenlik, yapay zeka ve yedekleme kontrolleri başarılı.");
+
+    // 15. Demo Veri Yükleyici (idempotent) ve Akıllı Niyet Algılayan Yerel Asistan
+    var demoPath = Path.Combine(scratch.FullName, "demo.sqlite");
+    var demoDb = new Database(demoPath, clock);
+    var dCat = new Catalog(demoDb);
+    var dInv = new Inventory(demoDb);
+    var dProc = new Procurement(demoDb, dInv);
+    var dQual = new Quality(demoDb, dInv);
+    var dSales = new Sales(demoDb, dInv);
+    var dRx = new Prescriptions(demoDb);
+    var dRec = new Reconciliation(demoDb);
+    var dFin = new Finance(demoDb);
+    var dRep = new Reports(demoDb);
+    var dAi = new PharmacyAiService(demoDb, dRep, dQual, dSales, dRx, dRec, finance: dFin);
+    demoDb.Initialize([Catalog.Schema, Inventory.Schema, Procurement.Schema, Quality.Schema, Sales.Schema,
+        Prescriptions.Schema, Reconciliation.Schema, Finance.Schema, Audit.Schema, .. Audit.TriggerSchemas()]);
+    Check(DemoDataSeeder.SeedIfEmpty(demoDb, dCat, dInv, dProc, dQual, dSales, dRx, dRec, dFin),
+        "örnek demo veri setinin boş veritabanına yüklenmesi");
+    Check(!DemoDataSeeder.SeedIfEmpty(demoDb, dCat, dInv, dProc, dQual, dSales, dRx, dRec, dFin)
+        && dCat.Products().Count == 10,
+        "demo veri yükleyicinin idempotent (çift kayıt önleyici) çalışması");
+    Check(dQual.ColdChainSummaries().Any(c => c.BreachCount >= 2)
+        && dQual.ExpiryRiskAnalysis().Count >= 3
+        && dRec.DetectUnreconciledItems().Count >= 1,
+        "demo veride soğuk zincir, miyad riski ve mutabakat açığı senaryoları");
+    var cashAnswer = (await dAi.AskQuestionAsync("Bugünkü kasa özeti ve fark nedir?")).Answer;
+    var drugAnswer = (await dAi.AskQuestionAsync("Parasetamol stok durumu")).Answer;
+    var coldAnswer = (await dAi.AskQuestionAsync("Soğuk zincir dolabında sapma var mı?")).Answer;
+    Check(cashAnswer.Contains("187,50") || cashAnswer.Contains("187.50"), "asistan kasa sorusu canlı tutar analizi");
+    Check(drugAnswer.Contains("Parasetamol") && coldAnswer.Contains("Buzdolabı A") && cashAnswer != coldAnswer,
+        "asistanın niyet algılayıp farklı ve ürün bazlı yanıt üretmesi");
+    Check(Barcode.Parse("]C10108699900000016112501011730123110LOTX<GS>21SERI99").Serial == "SERI99",
+        "gerçek ilaç kutusu GS1 karekod (]C1, 11 üretim tarihi, <GS>) ayrıştırması");
+
+    Console.WriteLine("Uçtan uca tüm veri, OOP, güvenlik, yapay zeka, kamera/karekod ve yedekleme kontrolleri başarılı.");
 }
 finally
 {

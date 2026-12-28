@@ -1,18 +1,66 @@
 @page "/stok"
 @attribute [Authorize]
+@using Microsoft.JSInterop
+@implements IAsyncDisposable
 @inherits WorkPage
 @inject Inventory Inventory
+@inject Catalog Catalog
+@inject IJSRuntime JS
 <PageTitle>Stok ve karekod · Eczane Yönetimi</PageTitle>
 
 <h1>Stok ve karekod</h1>
-<p class="intro">Bir ilaç kutusunun GTIN, seri, parti ve son kullanma tarihini kaydet.</p>
+<p class="intro">İlaç kutusunun GS1 DataMatrix karekodunu <strong>kamerayla</strong>, <strong>fotoğraftan</strong> veya elle/USB okuyucuyla girip anında kaydet.</p>
 <section class="panel">
     <h2>Kutu kabulü</h2>
     <div class="fields">
         <label>GS1 karekodu <DxTextBox @bind-Text="scan" NullText="(01)…(21)…(17)…(10)…" /></label>
-        <label>Giriş referansı <DxTextBox @bind-Text="reference" /></label>
+        <label>Giriş referansı <DxTextBox @bind-Text="reference" NullText="GIRIS-01" /></label>
     </div>
-    <DxButton Text="Kutuyu kaydet" Click="Receive" />
+    <div class="actions">
+        <DxButton Text="Kutuyu kaydet" Click="Receive" />
+        @if (!cameraOpen)
+        {
+            <DxButton Text="Kamera ile karekod oku" Click="OpenCamera" />
+        }
+        else
+        {
+            <DxButton Text="Kamerayı kapat" Click="CloseCamera" />
+        }
+        <label class="chip" style="display:inline-flex;align-items:center">
+            Fotoğraftan oku
+            <input id="qr-file-input" type="file" accept="image/*" style="display:none" @onchange="ScanImageFile" />
+        </label>
+    </div>
+
+    @if (cameraOpen)
+    {
+        <div class="camera-box">
+            <video id="qr-camera-video" class="camera-video" autoplay playsinline muted></video>
+            @if (!string.IsNullOrWhiteSpace(cameraStatus))
+            {
+                <p style="margin:.45rem 0 0;font-size:.88rem;color:#285544">@cameraStatus</p>
+            }
+        </div>
+    }
+
+    @if (missingGtin is not null)
+    {
+        <div class="quick-add-box">
+            <h3>Bu ilaç katalogda henüz yok (GTIN: @missingGtin)</h3>
+            <p style="margin:0 0 .65rem;font-size:.9rem">Bilgileri girip tek tıkla hem kataloğa hem stoka ekleyebilirsin.</p>
+            <div class="fields">
+                <label>Ürün adı <DxTextBox @bind-Text="newName" NullText="Örn: Ağrı Kesici 500 mg" /></label>
+                <label>Form / Kategori <DxTextBox @bind-Text="newForm" NullText="Örn: Tablet / 20" /></label>
+                <label>Satış fiyatı (TL) <DxSpinEdit @bind-Value="newPrice" MinValue="0m" DisplayFormat="N2" /></label>
+                <label>Asgari stok <DxSpinEdit @bind-Value="newMinimum" MinValue="0" /></label>
+            </div>
+            <div class="actions">
+                <DxButton Text="Kataloğa ekle ve kutuyu kaydet" Click="QuickAddAndReceive" />
+                <DxButton Text="Vazgeç" Click="CancelQuickAdd" />
+            </div>
+        </div>
+    }
+
     <StatusMessage Text="@Message" IsError="@HasError" />
 </section>
 <section class="panel">
@@ -43,17 +91,131 @@
 </section>
 
 @code {
-    private string? scan, reference;
+    private string? scan, reference, cameraStatus, missingGtin, newName, newForm;
+    private decimal newPrice = 100m;
+    private int newMinimum = 5;
+    private bool cameraOpen;
+    private DotNetObjectReference<StockPage>? selfRef;
     private IReadOnlyList<StockItem> items = [];
     private IReadOnlyList<StockMovement> movements = [];
 
-    protected override void OnInitialized() => Reload();
+    protected override void OnInitialized()
+    {
+        reference = $"KAMERA-{DateTime.Now:HHmm}";
+        Reload();
+    }
+
     private void Reload() => (items, movements) = (Inventory.Items(), Inventory.Movements());
+
+    private async Task OpenCamera()
+    {
+        cameraOpen = true;
+        cameraStatus = "Kamera başlatılıyor…";
+        selfRef ??= DotNetObjectReference.Create(this);
+        await Task.Yield();
+        await JS.InvokeVoidAsync("eczaneScanner.start", "qr-camera-video", selfRef);
+    }
+
+    private async Task CloseCamera()
+    {
+        cameraOpen = false;
+        cameraStatus = null;
+        await JS.InvokeVoidAsync("eczaneScanner.stop");
+    }
+
+    private async Task ScanImageFile()
+    {
+        selfRef ??= DotNetObjectReference.Create(this);
+        await JS.InvokeVoidAsync("eczaneScanner.scanFile", "qr-file-input", selfRef);
+    }
+
+    [JSInvokable]
+    public void OnCameraStatus(string status)
+    {
+        cameraStatus = status;
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public void OnCameraError(string error)
+    {
+        cameraOpen = false;
+        cameraStatus = null;
+        Run(() => throw new RuleException(error), "");
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public void OnBarcodeScanned(string rawCode)
+    {
+        cameraOpen = false;
+        cameraStatus = null;
+        scan = rawCode;
+        var gtin = Barcode.TryExtractGtin(rawCode);
+        if (gtin is not null && !Catalog.Products().Any(p => p.Gtin == gtin))
+        {
+            missingGtin = gtin;
+            newForm = "Kutu";
+            Run(() => { }, $"Karekod okundu (GTIN: {gtin}). Ürün katalogda yok; aşağıdan tek tıkla ekleyebilirsin.");
+        }
+        else
+        {
+            missingGtin = null;
+            Run(() => { }, "Karekod başarıyla okundu! Kontrol edip 'Kutuyu kaydet' butonuna basabilirsin.");
+        }
+        StateHasChanged();
+    }
 
     private void Receive() => Run(() =>
     {
-        Inventory.ReceiveBox(scan, reference);
+        var gtin = Barcode.TryExtractGtin(scan);
+        if (gtin is not null && !Catalog.Products().Any(p => p.Gtin == gtin))
+        {
+            missingGtin = gtin;
+            newForm = string.IsNullOrWhiteSpace(newForm) ? "Kutu" : newForm;
+            throw new RuleException($"Bu ilaç (GTIN: {gtin}) katalogda yok. Aşağıdaki hızlı ekleme kutusundan tek tıkla ekleyebilirsin.");
+        }
+        Inventory.ReceiveBox(scan, string.IsNullOrWhiteSpace(reference) ? $"GIRIS-{DateTime.Now:HHmm}" : reference);
+        scan = null;
+        missingGtin = null;
+        Reload();
+    }, Inventory.LastFulfilledShortages > 0
+        ? $"Kutu stoka eklendi ve {Inventory.LastFulfilledShortages} bekleyen yok-ilaç talebi otomatik 'Karşılandı' yapıldı!"
+        : "Kutu stoka eklendi.");
+
+    private void QuickAddAndReceive() => Run(() =>
+    {
+        if (missingGtin is null) return;
+        Catalog.Save(missingGtin, newName, newForm, newMinimum, newPrice, true);
+        if (!string.IsNullOrWhiteSpace(scan))
+        {
+            try
+            {
+                Inventory.ReceiveBox(scan, string.IsNullOrWhiteSpace(reference) ? $"KAMERA-{DateTime.Now:HHmm}" : reference);
+            }
+            catch (RuleException)
+            {
+                // Düz EAN-13 barkod okutulduysa ürün kataloğa eklenmiş olur, seri bilgisi olmadığından stoka elle ekleme notu verilir.
+                missingGtin = null;
+                Reload();
+                throw new RuleException("Ürün kataloğa eklendi! Düz EAN-13 barkodda seri/SKT bulunmadığı için kutuyu stoka GS1 karekod ile veya Tedarik ekranından girebilirsin.");
+            }
+        }
+        missingGtin = null;
+        newName = null;
         scan = null;
         Reload();
-    }, "Kutu stoka eklendi.");
+    }, "Ürün kataloğa ve kutu stoka kaydedildi!");
+
+    private void CancelQuickAdd()
+    {
+        missingGtin = null;
+        newName = null;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try { await JS.InvokeVoidAsync("eczaneScanner.stop"); } catch { }
+        selfRef?.Dispose();
+    }
 }

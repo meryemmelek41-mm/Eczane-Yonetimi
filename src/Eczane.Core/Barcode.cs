@@ -8,9 +8,15 @@ public sealed record Barcode(string Gtin, string Serial, string Lot, DateOnly Ex
     public static Barcode Parse(string? input)
     {
         var raw = input?.Trim() ?? "";
-        if (raw.StartsWith("]d2", StringComparison.Ordinal))
+        if (raw.StartsWith("]d2", StringComparison.Ordinal)
+            || raw.StartsWith("]C1", StringComparison.Ordinal)
+            || raw.StartsWith("]Q3", StringComparison.Ordinal))
             raw = raw[3..];
-        if (raw.Length is < 22 or > 150)
+        raw = raw.Replace("<GS>", Separator.ToString(), StringComparison.OrdinalIgnoreCase)
+            .Replace("\u001e", "", StringComparison.Ordinal)
+            .Replace("\r", "", StringComparison.Ordinal)
+            .Replace("\n", "", StringComparison.Ordinal);
+        if (raw.Length is < 22 or > 180)
             throw new RuleException("GS1 karekodunda (01), (21), (10) ve (17) alanları gerekli.");
 
         var fields = new Dictionary<string, string>();
@@ -21,7 +27,7 @@ public sealed record Barcode(string Gtin, string Serial, string Lot, DateOnly Ex
                 throw InvalidBarcode();
             var ai = humanReadable ? raw.Substring(1, 2) : raw[..2];
             raw = raw[(humanReadable ? 4 : 2)..];
-            var fixedLength = ai switch { "01" => 14, "17" => 6, "10" or "21" => 0, _ => -1 };
+            var fixedLength = ai switch { "01" => 14, "17" or "11" => 6, "10" or "21" => 0, _ => -1 };
             if (fixedLength < 0)
                 throw InvalidBarcode();
             var boundary = humanReadable ? raw.IndexOf('(') : raw.IndexOf(Separator);
@@ -37,7 +43,8 @@ public sealed record Barcode(string Gtin, string Serial, string Lot, DateOnly Ex
                 raw = raw[1..];
         }
 
-        if (fields.Count != 4 || !fields["17"].All(char.IsAsciiDigit)
+        if (!fields.ContainsKey("01") || !fields.ContainsKey("17") || !fields.ContainsKey("10") || !fields.ContainsKey("21")
+            || !fields["17"].All(char.IsAsciiDigit)
             || !fields["10"].All(IsIdentifierCharacter) || !fields["21"].All(IsIdentifierCharacter))
             throw new RuleException("Karekod tarih, seri ve parti alanlarını kontrol et. Seri ve parti yalnızca büyük ASCII harf ve rakam içermeli.");
 
@@ -50,6 +57,26 @@ public sealed record Barcode(string Gtin, string Serial, string Lot, DateOnly Ex
 
         return new Barcode(global::Eczane.Core.Gtin.Normalize(fields["01"]), fields["21"], fields["10"],
             new DateOnly(year, month, day));
+    }
+
+    public static string? TryExtractGtin(string? input)
+    {
+        if (string.IsNullOrWhiteSpace(input))
+            return null;
+        try
+        {
+            return Parse(input).Gtin;
+        }
+        catch (RuleException)
+        {
+            var digits = new string(input.Where(char.IsAsciiDigit).ToArray());
+            if (digits.Length is 8 or 12 or 13 or 14)
+            {
+                try { return global::Eczane.Core.Gtin.Normalize(digits); }
+                catch (RuleException) { return null; }
+            }
+            return null;
+        }
     }
 
     private static bool IsIdentifierCharacter(char value) =>

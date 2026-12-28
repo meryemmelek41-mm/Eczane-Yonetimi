@@ -75,10 +75,27 @@ builder.Services.AddSingleton<Prescriptions>();
 builder.Services.AddSingleton<Reconciliation>();
 builder.Services.AddSingleton<Finance>();
 builder.Services.AddSingleton<Reports>();
-builder.Services.AddSingleton<PharmacyAiService>();
+builder.Services.AddSingleton(sp => new PharmacyAiService(
+    sp.GetRequiredService<Database>(),
+    sp.GetRequiredService<Reports>(),
+    sp.GetRequiredService<Quality>(),
+    sp.GetRequiredService<Sales>(),
+    sp.GetRequiredService<Prescriptions>(),
+    sp.GetRequiredService<Reconciliation>(),
+    finance: sp.GetRequiredService<Finance>()));
 builder.Services.AddSingleton<Audit>();
 
 var app = builder.Build();
+DemoDataSeeder.SeedIfEmpty(
+    app.Services.GetRequiredService<Database>(),
+    app.Services.GetRequiredService<Catalog>(),
+    app.Services.GetRequiredService<Inventory>(),
+    app.Services.GetRequiredService<Procurement>(),
+    app.Services.GetRequiredService<Quality>(),
+    app.Services.GetRequiredService<Sales>(),
+    app.Services.GetRequiredService<Prescriptions>(),
+    app.Services.GetRequiredService<Reconciliation>(),
+    app.Services.GetRequiredService<Finance>());
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();

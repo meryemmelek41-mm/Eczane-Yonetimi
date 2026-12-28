@@ -2,61 +2,109 @@
 @attribute [Authorize]
 @inherits WorkPage
 @inject PharmacyAiService AiService
+@inject Prescriptions Prescriptions
 <PageTitle>Yapay zeka asistanı · Eczane Yönetimi</PageTitle>
 
 <h1>Yapay zeka eczane asistanı</h1>
-<p class="intro">Google Gemini (gemini-4-hydrogen · HttpClient) ve yerel karar motoru ile canlı stok, miyad, yok-ilaç ve hasta bilgilendirme asistanı.</p>
+<p class="intro">Canlı stok, miyad riski, soğuk zincir, kasa ve reçete verileriyle sohbet et. İsteğe bağlı Gemini API anahtarı girersen bulut modeli (<code>gemini-4-hydrogen</code>) devreye girer.</p>
 
-<section class="panel">
-    <h2>API bağlantısı (isteğe bağlı oturum anahtarı · GitHub'a kaydedilmez)</h2>
-    <div class="fields">
-        <label>GEMINI_API_KEY <DxTextBox @bind-Text="sessionKey" Password="true" NullText="Ortam değişkeni veya .env yoksa buraya girilebilir" /></label>
-    </div>
-    <div class="actions">
-        <DxButton Text="Oturum anahtarını uygula" Click="ApplyKey" />
-        <DxButton Text="Sohbet bağlamını sıfırla" Click="ResetChat" />
-    </div>
-</section>
+<div class="ai-layout">
+    <section class="panel ai-sidebar">
+        <h2>Canlı Eczane Bağlamı</h2>
+        <p class="engine-badge @(AiService.IsCloudConfigured ? "cloud" : "local")">
+            @(AiService.IsCloudConfigured ? "Gemini Bulut Aktif" : "Yerel Akıllı Motor Aktif")
+        </p>
+        <pre class="snapshot-box">@snapshot</pre>
 
-<section class="panel">
-    <h2>Hızlı akıllı analizler ve soru-cevap</h2>
-    <div class="fields">
-        <label>Reçete referansı (hasta kartı için) <DxTextBox @bind-Text="prescriptionRef" NullText="DEMO-001" /></label>
-        <label>Doğal dille soru <DxTextBox @bind-Text="question" NullText="Bugün hangi ürünleri acil sipariş geçmeliyim?" /></label>
-    </div>
-    <div class="actions">
-        <DxButton Text="Günlük eczacı aksiyon planı üret" Enabled="@(!busy)" Click="BuildActionPlan" />
-        <DxButton Text="Reçete hasta bilgilendirme kartı üret" Enabled="@(!busy)" Click="BuildPatientCard" />
-        <DxButton Text="Soruyu yanıtla" Enabled="@(!busy)" Click="AskQuestion" />
-    </div>
-    <StatusMessage Text="@Message" IsError="@HasError" />
-</section>
+        <h3>API Anahtarı (İsteğe Bağlı)</h3>
+        <label>GEMINI_API_KEY
+            <DxTextBox @bind-Text="sessionKey" Password="true" NullText="Yalnızca oturum belleğinde tutulur" />
+        </label>
+        <div class="actions" style="margin-top:8px">
+            <DxButton Text="Uygula" Click="ApplyKey" />
+            <DxButton Text="Sohbeti temizle" Click="ResetChat" />
+        </div>
 
-@if (lastResponse is not null)
-{
-    <section class="panel">
-        <h2>Yanıt · @lastResponse.EngineName</h2>
-        <pre style="white-space:pre-wrap;font-family:inherit;margin:0">@lastResponse.Answer</pre>
+        <h3>Reçete Hasta Kartı</h3>
+        <label>Reçete seç
+            <DxComboBox Data="@rxList" @bind-Value="prescriptionRef" ValueFieldName="Reference" TextFieldName="Reference" NullText="DEMO-102" />
+        </label>
+        <div class="actions" style="margin-top:8px">
+            <DxButton Text="Hasta kartı üret" Enabled="@(!busy)" Click="BuildPatientCard" />
+        </div>
     </section>
-}
+
+    <section class="panel ai-chat-panel">
+        <h2>Sohbet ve Hızlı Analiz</h2>
+        <div class="chip-row">
+            <button type="button" class="chip" disabled="@busy" @onclick="BuildActionPlan">Aksiyon planı</button>
+            <button type="button" class="chip" disabled="@busy" @onclick='() => QuickAsk("Hangi ilaçları acil sipariş geçmeliyim?")'>Acil siparişler</button>
+            <button type="button" class="chip" disabled="@busy" @onclick='() => QuickAsk("Miyad (SKT) riski ve toplam zarar tehlikesi ne kadar?")'>Miyad riski</button>
+            <button type="button" class="chip" disabled="@busy" @onclick='() => QuickAsk("Soğuk zincir dolaplarında ısı ihlali var mı?")'>Soğuk zincir</button>
+            <button type="button" class="chip" disabled="@busy" @onclick='() => QuickAsk("Bugünkü kasa özeti ve fark nedir?")'>Kasa özeti</button>
+            <button type="button" class="chip" disabled="@busy" @onclick='() => QuickAsk("Kurum bildirimlerinde unutulan işlem var mı?")'>Mutabakat</button>
+        </div>
+
+        <div class="chat-stream">
+            @if (AiService.ChatHistory.Count == 0)
+            {
+                <div class="chat-bubble assistant">
+                    <strong>Asistan</strong>
+                    <p>Merhaba! Yukarıdaki hızlı başlıklara tıklayabilir veya aşağıya soru yazabilirsin (ör. <em>"Parasetamol"</em>, <em>"kasa özeti"</em>, <em>"miyad riski"</em>).</p>
+                </div>
+            }
+            @foreach (var msg in AiService.ChatHistory)
+            {
+                <div class="chat-bubble @msg.Role">
+                    <div class="chat-meta">
+                        <strong>@(msg.Role == "user" ? "Eczacı" : "Asistan")</strong>
+                        <span>@msg.EngineName · @msg.Time.ToLocalTime().ToString("HH:mm")</span>
+                    </div>
+                    <pre>@msg.Text</pre>
+                </div>
+            }
+            @if (busy)
+            {
+                <div class="chat-bubble assistant"><p>Canlı veriler analiz ediliyor…</p></div>
+            }
+        </div>
+
+        <div class="chat-input-row">
+            <DxTextBox @bind-Text="question" NullText="Doğal dille soru yaz (ör. Bugün ne sipariş geçmeliyim?)" />
+            <DxButton Text="Gönder" Enabled="@(!busy)" Click="AskQuestion" />
+        </div>
+        <StatusMessage Text="@Message" IsError="@HasError" />
+    </section>
+</div>
 
 @code {
     private string? sessionKey, prescriptionRef, question;
+    private string snapshot = "";
     private bool busy;
-    private AiResponse? lastResponse;
+    private IReadOnlyList<Prescription> rxList = [];
+
+    protected override void OnInitialized() => RefreshSidebar();
+
+    private void RefreshSidebar()
+    {
+        rxList = Prescriptions.History();
+        if (string.IsNullOrWhiteSpace(prescriptionRef) && rxList.Count > 0)
+            prescriptionRef = rxList[0].Reference;
+        snapshot = AiService.BuildLiveContextSnapshot();
+    }
 
     private void ApplyKey() => Run(() =>
     {
         AiService.SetSessionApiKey(sessionKey);
+        RefreshSidebar();
     }, AiService.IsCloudConfigured
         ? "Gemini Bulut API anahtarı yalnızca bu oturum için belleğe alındı."
-        : "Oturum anahtarı temizlendi; yerel karar motoru kullanılacak.");
+        : "Oturum anahtarı temizlendi; yerel akıllı motor kullanılacak.");
 
     private void ResetChat() => Run(() =>
     {
         AiService.ResetConversation();
-        lastResponse = null;
-    }, "Sohbet geçmişi sıfırlandı.");
+    }, "Sohbet geçmişi temizlendi.");
 
     private Task BuildActionPlan() => ExecuteAsync(
         () => AiService.GenerateActionPlanAsync(),
@@ -66,17 +114,25 @@
         () => AiService.GeneratePatientCardAsync(prescriptionRef),
         "Hasta bilgilendirme ve saklama kartı hazırlandı.");
 
-    private Task AskQuestion() => ExecuteAsync(
-        () => AiService.AskQuestionAsync(question),
-        "Yanıt oluşturuldu.");
+    private Task QuickAsk(string text) => ExecuteAsync(
+        () => AiService.AskQuestionAsync(text),
+        "Analiz hazırlandı.");
+
+    private async Task AskQuestion()
+    {
+        var q = question;
+        question = null;
+        await ExecuteAsync(() => AiService.AskQuestionAsync(q), "Yanıt oluşturuldu.");
+    }
 
     private async Task ExecuteAsync(Func<Task<AiResponse>> call, string okText)
     {
         busy = true;
         try
         {
-            var res = await call();
-            Run(() => lastResponse = res, okText);
+            await call();
+            RefreshSidebar();
+            Run(() => { }, okText);
         }
         catch (RuleException err)
         {

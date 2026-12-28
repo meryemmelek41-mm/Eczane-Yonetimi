@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -5,6 +6,7 @@ using System.Text.Json;
 namespace Eczane.Core;
 
 public sealed record AiResponse(string EngineName, string Answer, bool UsedCloudApi, string? InteractionId);
+public sealed record AiChatMessage(string Role, string Text, string EngineName, DateTimeOffset Time);
 
 public interface IAiAssistant
 {
@@ -26,7 +28,7 @@ public sealed class GeminiCloudAssistant : IAiAssistant
         httpClient = client ?? new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
     }
 
-    public string EngineName => $"Google Gemini Bulut API ({ModelId})";
+    public string EngineName => $"Google Gemini Bulut ({ModelId})";
 
     public bool IsConfigured => !string.IsNullOrWhiteSpace(ResolveApiKey());
 
@@ -57,7 +59,15 @@ public sealed class GeminiCloudAssistant : IAiAssistant
         using var response = await httpClient.SendAsync(request, cancellationToken);
         var body = await response.Content.ReadAsStringAsync(cancellationToken);
         if (!response.IsSuccessStatusCode)
-            throw new HttpRequestException($"Gemini API yanıt hatası ({(int)response.StatusCode}).");
+        {
+            var reason = (int)response.StatusCode switch
+            {
+                400 or 401 or 403 => "API anahtarı geçersiz veya yetkisiz",
+                429 => "API kota/istek sınırı aşıldı",
+                _ => $"Sunucu hatası HTTP {(int)response.StatusCode}"
+            };
+            throw new HttpRequestException(reason);
+        }
 
         using var doc = JsonDocument.Parse(body);
         var root = doc.RootElement;
@@ -129,76 +139,325 @@ public sealed class GeminiCloudAssistant : IAiAssistant
     }
 }
 
-public sealed class LocalSmartAssistant(Reports reports, Quality quality, Sales sales,
-    Prescriptions prescriptions, Reconciliation reconciliation) : IAiAssistant
+public sealed class LocalSmartAssistant(Database database, Reports reports, Quality quality, Sales sales,
+    Prescriptions prescriptions, Reconciliation reconciliation, Finance? finance = null) : IAiAssistant
 {
-    public string EngineName => "Yerel Kural Tabanlı Karar Motoru (Çevrimdışı Yedek)";
+    private static readonly CultureInfo Tr = CultureInfo.GetCultureInfo("tr-TR");
+
+    public string EngineName => "Yerel Akıllı Analiz Motoru (Çevrimdışı)";
 
     public bool IsConfigured => true;
 
     public Task<AiResponse> AskAsync(string systemInstruction, string userPrompt,
         string? previousInteractionId = null, CancellationToken cancellationToken = default)
     {
+        var question = ExtractQuestion(userPrompt);
+        var normalized = question.ToLower(Tr);
+
         var levels = reports.Levels();
-        var lowStocks = levels.Where(item => item.BelowMinimum).ToList();
+        var lowStocks = levels.Where(item => item.BelowMinimum).OrderByDescending(item => item.OrderSuggestion).ToList();
+        var fefo = reports.Fefo();
         var risks = quality.ExpiryRiskAnalysis();
-        var coldBreaches = quality.ColdChainSummaries().Where(item => item.BreachCount > 0).ToList();
+        var coldSummaries = quality.ColdChainSummaries();
+        var coldBreaches = coldSummaries.Where(item => item.BreachCount > 0).ToList();
         var waitingShortages = sales.Shortages().Where(item => item.Status == "Bekliyor").ToList();
         var missingTasks = reconciliation.DetectUnreconciledItems();
+        var allTasks = reconciliation.History();
+        var rxList = prescriptions.History();
+        var todayCash = finance?.Summary(database.Today);
+        var todayCounts = finance?.Counts(database.Today) ?? [];
 
         var answer = new StringBuilder();
-        answer.AppendLine("ECZANE AKILLI KARAR DESTEK ÖZETİ");
-        answer.AppendLine(new string('-', 44));
-        answer.AppendLine($"Soru / İstek: {userPrompt}");
-        answer.AppendLine();
 
-        answer.AppendLine("1. Sipariş ve Yok-İlaç Öncelikleri:");
-        if (lowStocks.Count == 0 && waitingShortages.Count == 0)
+        if (levels.Count == 0)
         {
-            answer.AppendLine("   - Kritik stok altında ürün veya bekleyen yok-ilaç talebi bulunmuyor.");
-        }
-        else
-        {
-            foreach (var low in lowStocks.Take(5))
-                answer.AppendLine($"   - {low.Name}: Rafta {low.Saleable} adet kaldı (Asgari {low.Minimum}) -> En az +{low.OrderSuggestion} kutu sipariş önerilir.");
-            foreach (var sh in waitingShortages.Take(5))
-                answer.AppendLine($"   - Yok-İlaç Talebi ({sh.Reference}): {sh.ProductName} x{sh.Quantity} adet ({sh.EstimatedAmount:N2} TL bekleyen talep).");
+            answer.AppendLine("Henüz veritabanında kayıtlı ürün bulunmuyor.");
+            answer.AppendLine("• Üst menüdeki 'Demo Veri Yükle' butonuna tıklayarak örnek eczane verilerini hemen oluşturabilirsin.");
+            answer.AppendLine("• Ya da 'Stok ve Karekod' ekranından kendi ilaç kutularının GS1 karekodunu okutarak başlayabilirsin.");
+            return Task.FromResult(new AiResponse(EngineName, answer.ToString().Trim(), UsedCloudApi: false, null));
         }
 
-        answer.AppendLine();
-        answer.AppendLine("2. Finansal Miyad (SKT) ve Soğuk Zincir Riski:");
-        if (risks.Count == 0)
-            answer.AppendLine("   - 60 gün içinde miyadı dolacak riskli stok bulunmuyor.");
+        // 1) Hasta bilgilendirme kartı isteği
+        if (normalized.Contains("hasta kart") || normalized.Contains("saklama koşulu") || normalized.Contains("bilgilendirme kart"))
+        {
+            BuildPatientCard(answer, question, rxList);
+        }
+        // 2) Selamlama / yardım
+        else if (ContainsAny(normalized, "merhaba", "selam", "yardım", "ne yapabilirsin", "neler sorabilirim"))
+        {
+            answer.AppendLine("Merhaba! Canlı eczane verilerine bağlı akıllı asistan hazırım.");
+            answer.AppendLine($"Şu an sistemde {levels.Count} ürün kartı, {lowStocks.Count} kritik stok, {risks.Count} yakın SKT kalemi, {waitingShortages.Count} bekleyen yok-ilaç talebi ve {missingTasks.Count} eksik kurum bildirimi var.");
+            answer.AppendLine();
+            answer.AppendLine("Bana doğrudan şunları sorabilirsin:");
+            answer.AppendLine("• \"Bugün acil ne yapmalıyım?\" (Günlük aksiyon planı)");
+            answer.AppendLine("• \"Hangi ilaçları sipariş geçmeliyim?\" (Kritik stok & öneri)");
+            answer.AppendLine("• \"Miyad riski ve toplam zarar tehlikesi ne kadar?\"");
+            answer.AppendLine("• \"Soğuk zincir dolaplarında ihlal var mı?\"");
+            answer.AppendLine("• \"Kasa özeti ve açık var mı?\"");
+            answer.AppendLine("• \"Kurum bildirimlerinde unutulan işlem var mı?\"");
+            answer.AppendLine("• \"Parasetamol\" veya herhangi bir ilaç adını yazıp anlık stok durumunu öğren!");
+        }
+        // 3) Kasa / ciro / gider
+        else if (ContainsAny(normalized, "kasa", "ciro", "nakit", "kart", "gider", "tahsilat", "gelir", "fark", "hesap"))
+        {
+            answer.AppendLine("GÜNLÜK KASA VE FİNANS ANALİZİ");
+            answer.AppendLine(new string('─', 44));
+            if (todayCash is null)
+            {
+                answer.AppendLine("Kasa servisi bu görünümde bağlı değil.");
+            }
+            else
+            {
+                answer.AppendLine($"• Nakit satış      : {todayCash.CashSales:N2} TL (İade: -{todayCash.CashReturns:N2} TL)");
+                answer.AppendLine($"• Kart satış       : {todayCash.CardSales:N2} TL (İade: -{todayCash.CardReturns:N2} TL)");
+                answer.AppendLine($"• Nakit giderler   : -{todayCash.CashExpenses:N2} TL");
+                answer.AppendLine($"• Net nakit        : {todayCash.NetCash:N2} TL");
+                answer.AppendLine($"• Net toplam ciro  : {todayCash.TotalNetRevenue:N2} TL");
+                if (todayCounts.Count > 0)
+                {
+                    var latest = todayCounts[0];
+                    answer.AppendLine($"• Son kasa sayımı  : {latest.Reference} | Beklenen {latest.Expected:N2} TL, Sayılan {latest.Counted:N2} TL → {latest.Difference:+0.00;-0.00;0.00} TL ({latest.Status})");
+                }
+                else
+                {
+                    answer.AppendLine("• Bugün henüz kasa kapanış sayımı yapılmadı.");
+                }
+            }
+        }
+        // 4) Soğuk zincir / sıcaklık
+        else if (ContainsAny(normalized, "soğuk", "dolap", "sıcaklık", "ısı", "buzdolabı", "insülin", "aşı"))
+        {
+            answer.AppendLine("SOĞUK ZİNCİR (2–8 °C) ANALİZİ");
+            answer.AppendLine(new string('─', 44));
+            if (coldSummaries.Count == 0)
+            {
+                answer.AppendLine("• Kayıtlı sıcaklık ölçümü bulunmuyor.");
+            }
+            else
+            {
+                foreach (var loc in coldSummaries)
+                {
+                    answer.AppendLine($"• {loc.Location}: {loc.TotalReadings} ölçüm | {loc.BreachCount} sapma | Maks. aşım +{loc.MaxDeviation:0.0} °C | Son: {loc.LastMeasured:0.0} °C → {loc.RiskStatus}");
+                }
+                if (coldBreaches.Count > 0)
+                {
+                    answer.AppendLine();
+                    answer.AppendLine("Öneri: Tekrarlayan sapma görülen dolapta kapı contası/termostat kontrolü yapın ve etkilenen partileri kalite sekmesinden değerlendirin.");
+                }
+            }
+        }
+        // 5) Miyad / SKT / zarar
+        else if (ContainsAny(normalized, "miyad", "skt", "son kullan", "tarih", "zarar", "imha", "takas"))
+        {
+            answer.AppendLine("FİNANSAL MİYAD (SKT) RİSK RAPORU (60 GÜN)");
+            answer.AppendLine(new string('─', 44));
+            if (risks.Count == 0)
+            {
+                answer.AppendLine("• 60 gün içinde miyadı dolacak riskli ürün bulunmuyor. Harika!");
+            }
+            else
+            {
+                answer.AppendLine($"Toplam {risks.Count} riskli kalem | Tehlikedeki toplam tutar: {risks.Sum(r => r.AtRiskAmount):N2} TL");
+                answer.AppendLine();
+                foreach (var risk in risks.Take(8))
+                {
+                    answer.AppendLine($"• {risk.Name} (Parti {risk.Lot ?? "-"}) — {risk.DaysLeft} gün kaldı | {risk.AtRiskAmount:N2} TL | {risk.RiskLevel}");
+                    answer.AppendLine($"  → Aksiyon: {risk.SuggestedAction}");
+                }
+            }
+        }
+        // 6) Sipariş / kritik stok
+        else if (ContainsAny(normalized, "sipariş", "kritik", "azalan", "eksik", "depo", "asgari"))
+        {
+            answer.AppendLine("KRİTİK STOK VE SİPARİŞ ÖNERİLERİ");
+            answer.AppendLine(new string('─', 44));
+            if (lowStocks.Count == 0 && waitingShortages.Count == 0)
+            {
+                answer.AppendLine("• Asgari stok altında ürün veya bekleyen yok-ilaç talebi yok.");
+            }
+            else
+            {
+                foreach (var item in lowStocks)
+                {
+                    answer.AppendLine($"• {item.Name}: Rafta {item.Saleable} / Asgari {item.Minimum} (Karantina: {item.Quarantined}) → En az +{item.OrderSuggestion} adet sipariş önerilir.");
+                }
+                if (waitingShortages.Count > 0)
+                {
+                    answer.AppendLine();
+                    answer.AppendLine($"Bekleyen Yok-İlaç Talepleri ({waitingShortages.Sum(s => s.EstimatedAmount):N2} TL potansiyel ciro):");
+                    foreach (var sh in waitingShortages)
+                        answer.AppendLine($"• {sh.Reference}: {sh.ProductName} x{sh.Quantity} — \"{sh.Note}\"");
+                }
+            }
+        }
+        // 7) Mutabakat / İTS / MEDULA / kurum
+        else if (ContainsAny(normalized, "mutabakat", "its", "medula", "üts", "bildirim", "kurum", "reçetem", "gib"))
+        {
+            answer.AppendLine("RESMÎ KURUM BİLDİRİM VE MUTABAKAT DURUMU");
+            answer.AppendLine(new string('─', 44));
+            answer.AppendLine($"Kuyrukta: {allTasks.Count(t => t.State == "Bekliyor")} bekliyor | {allTasks.Count(t => t.State == "Demo ret")} ret | {allTasks.Count(t => t.State == "Demo teyit")} teyit");
+            if (missingTasks.Count == 0)
+            {
+                answer.AppendLine("• Kuyruğa alınmamış satış veya kapalı reçete bulunmuyor.");
+            }
+            else
+            {
+                answer.AppendLine();
+                answer.AppendLine($"Dikkat! Bildirimi unutulmuş {missingTasks.Count} işlem tespit edildi:");
+                foreach (var m in missingTasks)
+                    answer.AppendLine($"• {m.Area}: {m.LocalReference} → Önerilen bildirim: {m.SuggestedLabel}");
+            }
+        }
+        // 8) Reçete
+        else if (ContainsAny(normalized, "reçete", "polifarmasi", "ilaç etkileşim"))
+        {
+            answer.AppendLine("REÇETE İŞ AKIŞI ÖZETİ");
+            answer.AppendLine(new string('─', 44));
+            if (rxList.Count == 0)
+            {
+                answer.AppendLine("• Kayıtlı reçete bulunmuyor.");
+            }
+            else
+            {
+                foreach (var rx in rxList.Take(8))
+                {
+                    answer.AppendLine($"• {rx.Reference} ({rx.Channel}, {rx.State}) — {rx.Lines} kalem");
+                    var note = prescriptions.BuildPharmacistReviewNote(rx.Reference);
+                    answer.AppendLine($"  → {note}");
+                }
+            }
+        }
+        // 9) Ürün adı / stok araması (kullanıcı direkt bir ilaç adı sorarsa!)
+        else if (!ContainsAny(normalized, "aksiyon", "plan", "bugün", "öncelik", "özet", "genel")
+                 && TryMatchProduct(levels, fefo, risks, normalized, answer))
+        {
+            // Yanıt TryMatchProduct içinde dolduruldu
+        }
+        // 10) Varsayılan: Kapsamlı Günlük Eczacı Aksiyon Planı
         else
-            answer.AppendLine($"   - Toplam {risks.Count} stok kaleminde {risks.Sum(r => r.AtRiskAmount):N2} TL miyad riski var. İlk öncelik: {risks[0].Name} ({risks[0].DaysLeft} gün, {risks[0].RiskLevel}).");
+        {
+            answer.AppendLine("GÜNLÜK ECZACI AKSİYON PLANI");
+            answer.AppendLine(new string('─', 44));
 
-        if (coldBreaches.Count > 0)
-            answer.AppendLine($"   - Dikkat: {coldBreaches[0].Location} konumunda {coldBreaches[0].BreachCount} kez ısı sapması ({coldBreaches[0].RiskStatus}) tespit edildi.");
+            var step = 1;
+            if (coldBreaches.Count > 0)
+            {
+                answer.AppendLine($"{step++}. [ACİL · SOĞUK ZİNCİR] {coldBreaches[0].Location}: {coldBreaches[0].BreachCount} kez ısı sapması (maks. +{coldBreaches[0].MaxDeviation:0.0} °C). Dolabı kontrol edin.");
+            }
+            if (risks.Count > 0)
+            {
+                answer.AppendLine($"{step++}. [YÜKSEK · MİYAD] {risks.Count} kalemde toplam {risks.Sum(r => r.AtRiskAmount):N2} TL SKT riski var. İlk öncelik: {risks[0].Name} ({risks[0].DaysLeft} gün kaldı, {risks[0].AtRiskAmount:N2} TL).");
+            }
+            if (waitingShortages.Count > 0)
+            {
+                answer.AppendLine($"{step++}. [YÜKSEK · YOK-İLAÇ] {waitingShortages.Count} bekleyen talep ({waitingShortages.Sum(s => s.EstimatedAmount):N2} TL). İlk kalem: {waitingShortages[0].ProductName} x{waitingShortages[0].Quantity}.");
+            }
+            if (lowStocks.Count > 0)
+            {
+                var topList = string.Join(", ", lowStocks.Take(3).Select(i => $"{i.Name} (+{i.OrderSuggestion})"));
+                answer.AppendLine($"{step++}. [ORTA · SİPARİŞ] {lowStocks.Count} ürün asgari stok altında: {topList}.");
+            }
+            if (missingTasks.Count > 0)
+            {
+                answer.AppendLine($"{step++}. [ORTA · MUTABAKAT] {missingTasks.Count} işlemin kurum bildirimi kuyruğa alınmamış ({string.Join(", ", missingTasks.Take(3).Select(m => m.LocalReference))}).");
+            }
+            if (todayCash is not null)
+            {
+                answer.AppendLine($"{step++}. [KAPANIŞ · KASA] Bugünkü net nakit {todayCash.NetCash:N2} TL, net kart {todayCash.NetCard:N2} TL (Toplam {todayCash.TotalNetRevenue:N2} TL).");
+            }
+            if (step == 1)
+                answer.AppendLine("• Tüm stok, soğuk zincir ve kurum bildirimleri güncel ve sağlıklı görünüyor.");
+        }
 
         answer.AppendLine();
-        answer.AppendLine("3. Kurum Mutabakat ve Reçete Kontrolü:");
-        answer.AppendLine(missingTasks.Count > 0
-            ? $"   - İTS / MEDULA bildirimi kuyruğa alınmamış {missingTasks.Count} yerel işlem mevcut; Bildirim Takibi sekmesinden otomatik kuyruğa alın."
-            : "   - Tüm aktif satış ve kapalı reçetelerin kurum bildirimleri kuyrukla uyumlu.");
-
-        var openPrescriptions = prescriptions.History().Count(p => p.State is "Taslak" or "İncelendi");
-        if (openPrescriptions > 0)
-            answer.AppendLine($"   - Açık/incelemede bekleyen {openPrescriptions} reçete bulunuyor.");
-
-        answer.AppendLine();
-        answer.AppendLine("(Not: GEMINI_API_KEY tanımlandığında bu analiz Google Gemini gemini-4-hydrogen bulut modeli üzerinden doğal dille üretilir.)");
+        answer.AppendLine("İpucu: Daha doğal sohbet ve kapsamlı açıklamalar için isteğe bağlı GEMINI_API_KEY tanımlayarak Google Gemini (gemini-4-hydrogen) moduna geçebilirsin.");
 
         return Task.FromResult(new AiResponse(EngineName, answer.ToString().Trim(), UsedCloudApi: false, null));
     }
+
+    private void BuildPatientCard(StringBuilder answer, string question, IReadOnlyList<Prescription> rxList)
+    {
+        var matchedRx = rxList.FirstOrDefault(r => question.Contains(r.Reference, StringComparison.OrdinalIgnoreCase))
+            ?? rxList.FirstOrDefault();
+        if (matchedRx is null)
+        {
+            answer.AppendLine("Kayıtlı reçete bulunamadı. Önce Reçete İş Akışı sekmesinden örnek bir DEMO- reçete oluşturun.");
+            return;
+        }
+
+        var lines = prescriptions.EvaluateLines(matchedRx.Reference);
+        answer.AppendLine($"HASTA BİLGİLENDİRME VE SAKLAMA KARTI — {matchedRx.Reference}");
+        answer.AppendLine(new string('─', 44));
+        answer.AppendLine("Bu kart klinik teşhis içermez; yalnızca genel saklama ve kullanım hatırlatmasıdır.");
+        answer.AppendLine();
+        foreach (var line in lines)
+        {
+            var storageHint = line.Product.Contains("2-8", StringComparison.OrdinalIgnoreCase)
+                || line.Product.Contains("insülin", StringComparison.OrdinalIgnoreCase)
+                ? "Buzdolabında 2–8 °C’de saklayın, dondurmayın."
+                : "25 °C altında, kuru ve ışık almayan yerde, çocukların ulaşamayacağı şekilde saklayın.";
+            answer.AppendLine($"• {line.Product} ({line.Quantity} kutu)");
+            answer.AppendLine($"  Saklama: {storageHint}");
+            answer.AppendLine($"  Durum  : {line.StockReadiness}");
+        }
+        if (lines.Count >= 3)
+        {
+            answer.AppendLine();
+            answer.AppendLine("Çoklu İlaç (Polifarmasi) Hatırlatması: Birden fazla ilaç kullandığınız için hekiminizin belirlediği saatlere uyun ve beklenmeyen bir etki görürseniz hekiminize/eczacınıza danışın.");
+        }
+    }
+
+    private static bool TryMatchProduct(IReadOnlyList<StockLevel> levels, IReadOnlyList<StockItem> fefo,
+        IReadOnlyList<ExpiryRiskItem> risks, string normalized, StringBuilder answer)
+    {
+        var words = normalized.Split([' ', '?', '.', ',', '!', ':', ';'], StringSplitOptions.RemoveEmptyEntries)
+            .Where(w => w.Length >= 4)
+            .ToList();
+        if (words.Count == 0)
+            return false;
+
+        var matched = levels.Where(item =>
+            words.Any(w => item.Name.ToLower(Tr).Contains(w) || item.Gtin.Contains(w))).ToList();
+        if (matched.Count == 0)
+            return false;
+
+        answer.AppendLine("ÜRÜN BAZLI CANLI STOK SORGUSU");
+        answer.AppendLine(new string('─', 44));
+        foreach (var item in matched.Take(5))
+        {
+            var firstBox = fefo.FirstOrDefault(f => f.Gtin == item.Gtin);
+            var productRisks = risks.Where(r => r.Gtin == item.Gtin).ToList();
+            answer.AppendLine($"• {item.Name} (GTIN: {item.Gtin})");
+            answer.AppendLine($"  Rafta: {item.Saleable} | Asgari: {item.Minimum} | Karantina: {item.Quarantined} | Sipariş önerisi: +{item.OrderSuggestion}");
+            if (firstBox?.Expiry is {} exp)
+                answer.AppendLine($"  İlk çıkacak (FEFO) SKT: {exp:dd.MM.yyyy} (Parti: {firstBox.Lot ?? "-"})");
+            if (productRisks.Count > 0)
+                answer.AppendLine($"  Miyad riski: {productRisks.Sum(r => r.AtRiskAmount):N2} TL ({productRisks[0].RiskLevel})");
+        }
+        return true;
+    }
+
+    private static string ExtractQuestion(string userPrompt)
+    {
+        const string marker = "Eczacının Sorusu:";
+        var idx = userPrompt.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+        return idx >= 0 ? userPrompt[(idx + marker.Length)..].Trim() : userPrompt.Trim();
+    }
+
+    private static bool ContainsAny(string text, params string[] keywords) =>
+        keywords.Any(text.Contains);
 }
 
 public class PharmacyAiService : ModuleServiceBase
 {
     private const string SystemPrompt = """
-        Sen Türkiye'deki bir serbest eczanenin karar destek ve bilgilendirme yapay zeka asistanısın.
-        Klinik teşhis koymadan ve tıbbi reçete yazmadan; verilen canlı eczane verilerine dayanarak
-        eczacıya Türkçe, maddeli, net stok/sipariş, FEFO/miyad zarar önleme, soğuk zincir, yok-ilaç
-        ve hasta saklama/kullanım hatırlatma önerileri üret.
+        Sen Türkiye'deki bir serbest eczanenin profesyonel karar destek ve hasta bilgilendirme yapay zeka asistanısın.
+        Kurallar:
+        - Klinik teşhis koyma, ilaç dozu değiştirme veya reçete yazma.
+        - Yanıtlarını Türkçe, net, maddeli, okunaklı ve doğrudan aksiyon alınabilir şekilde ver.
+        - Yalnızca verilen canlı eczane verilerine (kritik stok, miyad TL riski, soğuk zincir ihlalleri, yok-ilaç talepleri,
+          kurum mutabakat açıkları, kasa özeti ve reçete listesi) dayanarak rakamlı analiz yap.
+        - Veride olmayan bir şeyi uydurma; eksik bilgi varsa açıkça belirt.
         """;
 
     private readonly Reports reports;
@@ -206,12 +465,15 @@ public class PharmacyAiService : ModuleServiceBase
     private readonly Sales sales;
     private readonly Prescriptions prescriptions;
     private readonly Reconciliation reconciliation;
+    private readonly Finance? finance;
     private readonly GeminiCloudAssistant cloudAssistant;
     private readonly LocalSmartAssistant localAssistant;
+    private readonly List<AiChatMessage> messages = [];
     private string? lastInteractionId;
 
     public PharmacyAiService(Database database, Reports reports, Quality quality, Sales sales,
-        Prescriptions prescriptions, Reconciliation reconciliation, HttpClient? httpClient = null)
+        Prescriptions prescriptions, Reconciliation reconciliation, HttpClient? httpClient = null,
+        Finance? finance = null)
         : base(database)
     {
         this.reports = reports;
@@ -219,19 +481,22 @@ public class PharmacyAiService : ModuleServiceBase
         this.sales = sales;
         this.prescriptions = prescriptions;
         this.reconciliation = reconciliation;
+        this.finance = finance;
         cloudAssistant = new GeminiCloudAssistant(httpClient);
-        localAssistant = new LocalSmartAssistant(reports, quality, sales, prescriptions, reconciliation);
+        localAssistant = new LocalSmartAssistant(database, reports, quality, sales, prescriptions, reconciliation, finance);
     }
 
     public override string ModuleTitle => "Yapay Zeka Asistanı";
 
-    public override int CountRecords() => cloudAssistant.IsConfigured ? 1 : 0;
+    public override int CountRecords() => messages.Count;
 
     public override string BuildSummary() => cloudAssistant.IsConfigured
         ? $"{ModuleTitle}: Gemini Bulut API aktif"
-        : $"{ModuleTitle}: Yerel Karar Motoru aktif";
+        : $"{ModuleTitle}: Yerel Akıllı Motor aktif";
 
     public bool IsCloudConfigured => cloudAssistant.IsConfigured;
+
+    public IReadOnlyList<AiChatMessage> ChatHistory => messages.AsReadOnly();
 
     public void SetSessionApiKey(string? apiKey)
     {
@@ -239,11 +504,17 @@ public class PharmacyAiService : ModuleServiceBase
         lastInteractionId = null;
     }
 
-    public void ResetConversation() => lastInteractionId = null;
+    public void ResetConversation()
+    {
+        lastInteractionId = null;
+        messages.Clear();
+    }
 
     public async Task<AiResponse> AskQuestionAsync(string? question, CancellationToken cancellationToken = default)
     {
         var cleanQuestion = Validate.Text(question, 400, "Soru veya analiz isteği");
+        messages.Add(new AiChatMessage("user", cleanQuestion, "Eczacı", Database.Now));
+
         var contextPrompt = $"""
             Güncel Eczane Veritabanı Özeti:
             {BuildLiveContextSnapshot()}
@@ -253,26 +524,29 @@ public class PharmacyAiService : ModuleServiceBase
             """;
 
         IAiAssistant primary = cloudAssistant.IsConfigured ? cloudAssistant : localAssistant;
+        AiResponse result;
         try
         {
-            var result = await primary.AskAsync(SystemPrompt, contextPrompt, lastInteractionId, cancellationToken);
+            result = await primary.AskAsync(SystemPrompt, contextPrompt, lastInteractionId, cancellationToken);
             if (result.UsedCloudApi)
                 lastInteractionId = result.InteractionId;
-            return result;
         }
-        catch (Exception) when (primary == cloudAssistant)
+        catch (Exception ex) when (primary == cloudAssistant)
         {
             var fallback = await localAssistant.AskAsync(SystemPrompt, cleanQuestion, null, cancellationToken);
-            return fallback with
+            result = fallback with
             {
-                EngineName = $"{fallback.EngineName} (Bulut bağlantı hatası nedeniyle devreye girdi)"
+                EngineName = $"{fallback.EngineName} (Bulut yedeklendi: {ex.Message})"
             };
         }
+
+        messages.Add(new AiChatMessage("assistant", result.Answer, result.EngineName, Database.Now));
+        return result;
     }
 
     public Task<AiResponse> GenerateActionPlanAsync(CancellationToken cancellationToken = default) =>
         AskQuestionAsync(
-            "Eczanenin güncel kritik stoklarını, finansal miyad (SKT) risklerini, yok-ilaç taleplerini ve eksik kurum bildirimlerini öncelik sırasına koyarak bugünkü eczacı aksiyon planını çıkar.",
+            "Eczanenin güncel kritik stoklarını, finansal miyad (SKT) risklerini, soğuk zincir ihlallerini, yok-ilaç taleplerini, kasa durumunu ve eksik kurum bildirimlerini öncelik sırasına koyarak bugünkü eczacı aksiyon planını çıkar.",
             cancellationToken);
 
     public Task<AiResponse> GeneratePatientCardAsync(string? prescriptionReference,
@@ -284,7 +558,7 @@ public class PharmacyAiService : ModuleServiceBase
 
         var itemSummary = string.Join(", ", lines.Select(line => $"{line.Product} ({line.Quantity} kutu)"));
         return AskQuestionAsync(
-            $"{prescriptionReference} referanslı reçetedeki şu ürünler için klinik teşhis içermeyen, hastanın kolay anlayacağı sade Türkçe saklama koşulu, genel kullanım dikkati ve çoklu ilaç hatırlatma kartı hazırla: {itemSummary}",
+            $"{prescriptionReference} referanslı reçetedeki şu ürünler için klinik teşhis içermeyen, hastanın kolay anlayacağı sade Türkçe saklama koşulu, genel kullanım dikkati ve çoklu ilaç hasta bilgilendirme kartı hazırla: {itemSummary}",
             cancellationToken);
     }
 
@@ -293,20 +567,25 @@ public class PharmacyAiService : ModuleServiceBase
         var levels = reports.Levels();
         var low = levels.Where(item => item.BelowMinimum).ToList();
         var risks = quality.ExpiryRiskAnalysis();
+        var coldBreaches = quality.ColdChainSummaries().Where(item => item.BreachCount > 0).ToList();
         var shortages = sales.Shortages().Where(item => item.Status == "Bekliyor").ToList();
         var unreconciled = reconciliation.DetectUnreconciledItems();
+        var cash = finance?.Summary(Database.Today);
 
         var builder = new StringBuilder();
-        builder.AppendLine($"- Toplam ürün: {levels.Count}, Asgari stok altı: {low.Count}");
+        builder.AppendLine($"• Ürün Kartı: {levels.Count} | Kritik Stok Altı: {low.Count}");
         foreach (var item in low.Take(6))
-            builder.AppendLine($"  * Kritik stok: {item.Name} (Rafta {item.Saleable}, Asgari {item.Minimum}, Öneri +{item.OrderSuggestion})");
-        builder.AppendLine($"- 60 günlük finansal miyad riski: {risks.Count} kalem, toplam {risks.Sum(r => r.AtRiskAmount):N2} TL");
-        foreach (var risk in risks.Take(5))
-            builder.AppendLine($"  * Miyad riski: {risk.Name} Parti {risk.Lot ?? "-"} ({risk.DaysLeft} gün kaldı, {risk.AtRiskAmount:N2} TL, {risk.RiskLevel})");
-        builder.AppendLine($"- Bekleyen yok-ilaç hasta talebi: {shortages.Count} kayıt ({shortages.Sum(s => s.EstimatedAmount):N2} TL)");
-        foreach (var sh in shortages.Take(5))
-            builder.AppendLine($"  * Yok ilaç: {sh.ProductName} x{sh.Quantity} ({sh.Note})");
-        builder.AppendLine($"- Kurum bildirimi eksik satış/reçete sayısı: {unreconciled.Count}");
+            builder.AppendLine($"  - {item.Name}: Rafta {item.Saleable}/{item.Minimum} (+{item.OrderSuggestion} öneri)");
+        builder.AppendLine($"• Miyad Riski (60g): {risks.Count} kalem, {risks.Sum(r => r.AtRiskAmount):N2} TL");
+        foreach (var risk in risks.Take(4))
+            builder.AppendLine($"  - {risk.Name} ({risk.DaysLeft} gün, {risk.AtRiskAmount:N2} TL)");
+        builder.AppendLine($"• Soğuk Zincir İhlali: {coldBreaches.Count} dolapta sapma");
+        foreach (var b in coldBreaches.Take(3))
+            builder.AppendLine($"  - {b.Location}: {b.BreachCount} sapma (maks +{b.MaxDeviation:0.0} °C)");
+        builder.AppendLine($"• Bekleyen Yok-İlaç: {shortages.Count} talep ({shortages.Sum(s => s.EstimatedAmount):N2} TL)");
+        builder.AppendLine($"• Eksik Kurum Bildirimi: {unreconciled.Count} işlem");
+        if (cash is not null)
+            builder.AppendLine($"• Bugünkü Kasa: Net nakit {cash.NetCash:N2} TL | Net kart {cash.NetCard:N2} TL");
         return builder.ToString().Trim();
     }
 }
