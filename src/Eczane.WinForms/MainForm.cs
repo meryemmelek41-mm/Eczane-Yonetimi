@@ -34,7 +34,7 @@ public sealed class MainForm : XtraForm
         var headerPanel = new Panel
         {
             Dock = DockStyle.Top,
-            Height = 62,
+            Height = 76,
             BackColor = Color.FromArgb(16, 46, 38),
             Padding = new Padding(16, 8, 16, 8)
         };
@@ -65,11 +65,13 @@ public sealed class MainForm : XtraForm
 
         summaryBar.Dock = DockStyle.Bottom;
         summaryBar.AutoSizeMode = LabelAutoSizeMode.None;
-        summaryBar.Height = 18;
-        summaryBar.Appearance.Font = new Font("Segoe UI", 8.75F);
+        summaryBar.Height = 32;
+        summaryBar.Appearance.Font = new Font("Segoe UI", 8.5F);
         summaryBar.Appearance.ForeColor = Color.FromArgb(208, 232, 220);
+        summaryBar.Appearance.TextOptions.WordWrap = DevExpress.Utils.WordWrap.Wrap;
         summaryBar.Appearance.Options.UseFont = true;
         summaryBar.Appearance.Options.UseForeColor = true;
+        summaryBar.Appearance.Options.UseTextOptions = true;
 
         var leftHeader = new Panel { Dock = DockStyle.Fill };
         leftHeader.Controls.Add(summaryBar);

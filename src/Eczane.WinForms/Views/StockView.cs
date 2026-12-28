@@ -17,6 +17,7 @@ public sealed class StockView : ModuleViewBase
     private readonly GridView stockView;
     private readonly GridControl movementGrid;
     private readonly GridView movementView;
+    private CameraScanBridge? cameraBridge;
 
     public StockView(Inventory inventory, Catalog catalog)
     {
@@ -57,7 +58,7 @@ public sealed class StockView : ModuleViewBase
             Height = 40
         };
         actionsFlow.Controls.Add(CreateButton("Kutuyu kaydet (Enter)", (_, _) => ReceiveBox()));
-        actionsFlow.Controls.Add(CreateButton("Kameradan okutma bilgisi", (_, _) => ShowCameraHint()));
+        actionsFlow.Controls.Add(CreateButton("Kamera ile Karekod Oku", (_, _) => OpenCameraScanner()));
 
         receiveGroup.Controls.Add(actionsFlow);
         receiveGroup.Controls.Add(fieldsFlow);
@@ -189,7 +190,35 @@ public sealed class StockView : ModuleViewBase
         return true;
     }
 
-    private void ShowCameraHint() => XtraMessageBox.Show(this,
-        "Canlı kamera veya telefon fotoğrafıyla gerçek ilaç kutusu karekodu okutmak için yardımcı web arayüzünü (Eczane.Web → /stok) açıp 'Kamera ile karekod oku' veya 'Fotoğraftan oku' butonunu kullanabilirsin.\n\nUSB karekod okuyucun varsa doğrudan 'GS1 karekodu' kutusuna tıklayıp okutman yeterlidir (Enter ile otomatik kaydeder).",
-        "Kamerayla Karekod Okuma", MessageBoxButtons.OK, MessageBoxIcon.Information);
+    private void OpenCameraScanner() => RunAction(() =>
+    {
+        cameraBridge ??= new CameraScanBridge(code =>
+        {
+            if (IsDisposed || !IsHandleCreated) return;
+            BeginInvoke(() =>
+            {
+                scanEdit.Text = code;
+                var form = FindForm();
+                if (form is not null)
+                {
+                    if (form.WindowState == FormWindowState.Minimized)
+                        form.WindowState = FormWindowState.Normal;
+                    form.Activate();
+                }
+                ShowStatus("Kameradan karekod alındı — otomatik kaydediliyor…", isError: false);
+                ReceiveBox();
+            });
+        });
+        cameraBridge.OpenInBrowser();
+    }, "Canlı kamera penceresi tarayıcıda açıldı. İlaç kutusunun karekodunu gösterin.");
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            cameraBridge?.Dispose();
+            cameraBridge = null;
+        }
+        base.Dispose(disposing);
+    }
 }
