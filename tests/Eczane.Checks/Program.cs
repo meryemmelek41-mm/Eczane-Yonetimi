@@ -214,9 +214,12 @@ try
     var cashAnswer = (await dAi.AskQuestionAsync("Bugünkü kasa özeti ve fark nedir?")).Answer;
     var drugAnswer = (await dAi.AskQuestionAsync("Parasetamol stok durumu")).Answer;
     var coldAnswer = (await dAi.AskQuestionAsync("Soğuk zincir dolabında sapma var mı?")).Answer;
+    var planAnswer = (await dAi.GenerateActionPlanAsync()).Answer;
     Check(cashAnswer.Contains("187,50") || cashAnswer.Contains("187.50"), "asistan kasa sorusu canlı tutar analizi");
     Check(drugAnswer.Contains("Parasetamol") && coldAnswer.Contains("Buzdolabı A") && cashAnswer != coldAnswer,
         "asistanın niyet algılayıp farklı ve ürün bazlı yanıt üretmesi");
+    Check(planAnswer.Contains("GÜNLÜK ECZACI AKSİYON PLANI") && planAnswer.Contains("SOĞUK ZİNCİR"),
+        "aksiyon planı butonunun kasa dalına kaymadan tam plan üretmesi");
     Check(Barcode.Parse("]C10108699900000016112501011730123110LOTX<GS>21SERI99").Serial == "SERI99",
         "gerçek ilaç kutusu GS1 karekod (]C1, 11 üretim tarihi, <GS>) ayrıştırması");
 

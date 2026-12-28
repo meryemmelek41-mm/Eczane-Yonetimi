@@ -182,6 +182,11 @@ public sealed class LocalSmartAssistant(Database database, Reports reports, Qual
         {
             BuildPatientCard(answer, question, rxList);
         }
+        // 1b) Açık günlük aksiyon planı isteği (diğer anahtar kelimelerden önce gelmeli)
+        else if (ContainsAny(normalized, "aksiyon plan", "bugünkü eczacı", "günlük plan", "öncelik sırasına"))
+        {
+            BuildDailyActionPlan(answer, coldBreaches, risks, waitingShortages, lowStocks, missingTasks, todayCash);
+        }
         // 2) Selamlama / yardım
         else if (ContainsAny(normalized, "merhaba", "selam", "yardım", "ne yapabilirsin", "neler sorabilirim"))
         {
@@ -336,43 +341,40 @@ public sealed class LocalSmartAssistant(Database database, Reports reports, Qual
         // 10) Varsayılan: Kapsamlı Günlük Eczacı Aksiyon Planı
         else
         {
-            answer.AppendLine("GÜNLÜK ECZACI AKSİYON PLANI");
-            answer.AppendLine(new string('─', 44));
-
-            var step = 1;
-            if (coldBreaches.Count > 0)
-            {
-                answer.AppendLine($"{step++}. [ACİL · SOĞUK ZİNCİR] {coldBreaches[0].Location}: {coldBreaches[0].BreachCount} kez ısı sapması (maks. +{coldBreaches[0].MaxDeviation:0.0} °C). Dolabı kontrol edin.");
-            }
-            if (risks.Count > 0)
-            {
-                answer.AppendLine($"{step++}. [YÜKSEK · MİYAD] {risks.Count} kalemde toplam {risks.Sum(r => r.AtRiskAmount):N2} TL SKT riski var. İlk öncelik: {risks[0].Name} ({risks[0].DaysLeft} gün kaldı, {risks[0].AtRiskAmount:N2} TL).");
-            }
-            if (waitingShortages.Count > 0)
-            {
-                answer.AppendLine($"{step++}. [YÜKSEK · YOK-İLAÇ] {waitingShortages.Count} bekleyen talep ({waitingShortages.Sum(s => s.EstimatedAmount):N2} TL). İlk kalem: {waitingShortages[0].ProductName} x{waitingShortages[0].Quantity}.");
-            }
-            if (lowStocks.Count > 0)
-            {
-                var topList = string.Join(", ", lowStocks.Take(3).Select(i => $"{i.Name} (+{i.OrderSuggestion})"));
-                answer.AppendLine($"{step++}. [ORTA · SİPARİŞ] {lowStocks.Count} ürün asgari stok altında: {topList}.");
-            }
-            if (missingTasks.Count > 0)
-            {
-                answer.AppendLine($"{step++}. [ORTA · MUTABAKAT] {missingTasks.Count} işlemin kurum bildirimi kuyruğa alınmamış ({string.Join(", ", missingTasks.Take(3).Select(m => m.LocalReference))}).");
-            }
-            if (todayCash is not null)
-            {
-                answer.AppendLine($"{step++}. [KAPANIŞ · KASA] Bugünkü net nakit {todayCash.NetCash:N2} TL, net kart {todayCash.NetCard:N2} TL (Toplam {todayCash.TotalNetRevenue:N2} TL).");
-            }
-            if (step == 1)
-                answer.AppendLine("• Tüm stok, soğuk zincir ve kurum bildirimleri güncel ve sağlıklı görünüyor.");
+            BuildDailyActionPlan(answer, coldBreaches, risks, waitingShortages, lowStocks, missingTasks, todayCash);
         }
 
         answer.AppendLine();
         answer.AppendLine("İpucu: Daha doğal sohbet ve kapsamlı açıklamalar için isteğe bağlı GEMINI_API_KEY tanımlayarak Google Gemini (gemini-4-hydrogen) moduna geçebilirsin.");
 
         return Task.FromResult(new AiResponse(EngineName, answer.ToString().Trim(), UsedCloudApi: false, null));
+    }
+
+    private static void BuildDailyActionPlan(StringBuilder answer, List<ColdChainSummary> coldBreaches,
+        IReadOnlyList<ExpiryRiskItem> risks, List<ShortageDemand> waitingShortages,
+        List<StockLevel> lowStocks, IReadOnlyList<UnreconciledItem> missingTasks, CashSummary? todayCash)
+    {
+        answer.AppendLine("GÜNLÜK ECZACI AKSİYON PLANI");
+        answer.AppendLine(new string('─', 44));
+
+        var step = 1;
+        if (coldBreaches.Count > 0)
+            answer.AppendLine($"{step++}. [ACİL · SOĞUK ZİNCİR] {coldBreaches[0].Location}: {coldBreaches[0].BreachCount} kez ısı sapması (maks. +{coldBreaches[0].MaxDeviation:0.0} °C). Dolabı kontrol edin.");
+        if (risks.Count > 0)
+            answer.AppendLine($"{step++}. [YÜKSEK · MİYAD] {risks.Count} kalemde toplam {risks.Sum(r => r.AtRiskAmount):N2} TL SKT riski var. İlk öncelik: {risks[0].Name} ({risks[0].DaysLeft} gün kaldı, {risks[0].AtRiskAmount:N2} TL).");
+        if (waitingShortages.Count > 0)
+            answer.AppendLine($"{step++}. [YÜKSEK · YOK-İLAÇ] {waitingShortages.Count} bekleyen talep ({waitingShortages.Sum(s => s.EstimatedAmount):N2} TL). İlk kalem: {waitingShortages[0].ProductName} x{waitingShortages[0].Quantity}.");
+        if (lowStocks.Count > 0)
+        {
+            var topList = string.Join(", ", lowStocks.Take(3).Select(i => $"{i.Name} (+{i.OrderSuggestion})"));
+            answer.AppendLine($"{step++}. [ORTA · SİPARİŞ] {lowStocks.Count} ürün asgari stok altında: {topList}.");
+        }
+        if (missingTasks.Count > 0)
+            answer.AppendLine($"{step++}. [ORTA · MUTABAKAT] {missingTasks.Count} işlemin kurum bildirimi kuyruğa alınmamış ({string.Join(", ", missingTasks.Take(3).Select(m => m.LocalReference))}).");
+        if (todayCash is not null)
+            answer.AppendLine($"{step++}. [KAPANIŞ · KASA] Bugünkü net nakit {todayCash.NetCash:N2} TL, net kart {todayCash.NetCard:N2} TL (Toplam {todayCash.TotalNetRevenue:N2} TL).");
+        if (step == 1)
+            answer.AppendLine("• Tüm stok, soğuk zincir ve kurum bildirimleri güncel ve sağlıklı görünüyor.");
     }
 
     private void BuildPatientCard(StringBuilder answer, string question, IReadOnlyList<Prescription> rxList)
