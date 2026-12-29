@@ -15,4 +15,4 @@ Proje 12 artımlı sürüm (v0.1.0 – v0.12.0) halinde geliştirilmiştir:
 | 09 | `v0.9.0` | Asgari stok, FEFO, çok biçimli `IReportExporter` (CSV/TXT) ve **Google Gemini (`gemini-4-hydrogen` · `HttpClient`) Yapay Zeka Eczane Asistanı** |
 | 10 | `v0.10.0` | PBKDF2-SHA256 `Eczacı` / `Personel` rol tabanlı oturum açma ve SQLite Trigger tabanlı `INSERT/UPDATE/DELETE` denetim izi |
 | 11 | `v0.11.0` | `PRAGMA application_id` damgalı çevrimiçi SQLite yedekleme, 4 aşamalı bütünlük kontrolü ve güvenli geri yükleme |
-| 12 | `v0.12.0` | 48 uçtan uca otomatik doğrulama testi (`Eczane.Checks`), GitHub Actions CI ve final dokümantasyon |
+| 12 | `v0.12.0` | 55 uçtan uca otomatik doğrulama testi (`Eczane.Checks`), GitHub Actions CI ve final dokümantasyon |

@@ -144,7 +144,7 @@ flowchart LR
 3. **Süreklilik ve Hata Toleransı:** Yapay zeka API kesintisinde veya anahtar yokluğunda uygulama durmaz; `LocalSmartAssistant` devreye girer. WAL modunda düz dosya kopyalamak yerine SQLite `BackupDatabase` API’si ve geri yükleme öncesi güvenlik yedeği kullanılır.
 4. **Sürdürülebilir OOP Mimarisi:** İş kuralları (`Eczane.Core`), masaüstü arayüzü (`Eczane.WinForms`), web arayüzü (`Eczane.Web`) ve test projesi (`Eczane.Checks`) birbirinden ayrılmıştır.
 5. **Kullanılabilirlik ve Erişilebilirlik:** Türkçe kültür ayarı (`tr-TR`), `dd.MM.yyyy` tarih biçimi, otomatik filtre satırlı DevExpress `GridControl` tabloları ve `WXI` modern tema.
-6. **Test Edilebilirlik ve Otomasyon:** 48 uçtan uca kabul kontrolü ve her push işleminde çalışan GitHub Actions sürekli entegrasyon (CI) hattı.
+6. **Test Edilebilirlik ve Otomasyon:** 55 uçtan uca kabul kontrolü ve her push işleminde çalışan GitHub Actions sürekli entegrasyon (CI) hattı.
 
 ### 2.5. UML Diyagramları
 
@@ -618,7 +618,7 @@ Proje kaynak kodları (`src/`, `tests/`, `docs/`) GitHub deposunda yayınlanmakt
   - Nesne tabanlı programlama ilkelerinin tamamı (6 `interface`, 3 `abstract class`, 11 iş servisi ve 11 masaüstü ekranı kalıtımı, çok biçimlilik, kapsülleme, generic yapılar ve özel istisna yönetimi) gerçek bir iş probleminde somut olarak uygulanmıştır.
   - 18 ilişkili SQLite tablosu, WAL modu, trigger tabanlı denetim izi ve bütünlük doğrulamalı yedekleme mekanizması sayesinde veri tutarlılığı yüksektir.
   - Finansal miyad zarar riski, kümülatif soğuk zincir analizi, yok-ilaç talep radarı, mutabakat açığı radarı ve çevrimdışı yedekli Gemini yapay zeka asistanı gibi sahaya özgü katma değerli özellikler barındırır.
-  - 48/48 otomatik kabul testi ve GitHub Actions CI ile sürekli doğrulama yapılmıştır.
+  - 55/55 otomatik kabul testi ve GitHub Actions CI ile sürekli doğrulama yapılmıştır.
 - **Eksileri:**
   - Canlı İTS/MEDULA/ÜTS/GİB entegrasyonları yetki kısıtı nedeniyle simülasyon seviyesindedir.
   - Tek konumlu SQLite yapısı çok şubeli/çok terminalli zincir eczaneler için doğrudan uygun değildir.

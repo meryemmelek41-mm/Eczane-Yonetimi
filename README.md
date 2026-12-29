@@ -30,7 +30,7 @@ Türkiye’deki bir serbest eczane için **C#**, **.NET 10**, **Windows Forms (D
 | **Çekirdek İş Mantığı ve Veri Erişimi** | `src/Eczane.Core` | C# / .NET 10, `Microsoft.Data.Sqlite` (ADO.NET, WAL, Foreign Keys, Triggers), `HttpClient` (Gemini Interactions API) |
 | **Masaüstü Arayüz (Ana Uygulama)** | `src/Eczane.WinForms` | Windows Forms, **DevExpress WinForms 26.1** (`XtraForm`, `XtraUserControl`, `XtraTabControl`, `GridControl`, `LookUpEdit`, `DateEdit`, `SpinEdit`, `MemoEdit`) |
 | **Yardımcı Web Arayüzü** | `src/Eczane.Web` | ASP.NET Core Blazor Interactive Server, DevExpress Blazor 26.1 |
-| **Otomatik Doğrulama Testleri** | `tests/Eczane.Checks` | 48 uçtan uca iş kuralı, OOP, güvenlik, yapay zeka ve yedekleme kabul kontrolü |
+| **Otomatik Doğrulama Testleri** | `tests/Eczane.Checks` | 55 uçtan uca iş kuralı, OOP, güvenlik, yapay zeka, demo veri, karekod ve yedekleme kabul kontrolü |
 
 ### Nesne Tabanlı Programlama (OOP) Yapısı
 - **Arayüzler (`interface`):** `IModuleService`, `ICodeDeletable`, `IReportExporter`, `IAiAssistant`, `IAuthProvider`, `IBackupService`

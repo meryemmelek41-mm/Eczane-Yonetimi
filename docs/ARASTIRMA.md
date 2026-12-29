@@ -15,7 +15,7 @@ Bu belge, Türkiye’deki tek konumlu bir serbest eczanenin mevzuat ve günlük 
 | 09 Raporlar & Yapay Zeka | Asgari stok, FEFO, çok biçimli `IReportExporter` (CSV/TXT) ve **Google Gemini (`gemini-4-hydrogen` · `HttpClient`) Eczane Asistanı** | Kurumsal API kotası ve eczane bazlı gizlilik/KVKK denetimi |
 | 10 Erişim ve denetim | PBKDF2-SHA256 iki rollü erişim (`Eczacı` / `Personel`) ve SQLite Trigger tabanlı `INSERT/UPDATE/DELETE` denetim izi | Çalışan bazlı yaşam döngüsü, MFA ve TLS sertifikası |
 | 11 Yedekleme | `PRAGMA application_id` damgalı çevrimiçi SQLite yedeği, 4 aşamalı bütünlük kontrolü ve otomatik güvenlik kopyalı geri yükleme | Şifreli dış disk / bulut yedekleme ve periyodik tatbikat |
-| 12 Doğrulama | Uçtan uca 48 otomatik kabul testi (`Eczane.Checks`) ve GitHub Actions sürekli derleme (CI) | Gerçek donanım ve eczane personeliyle saha kabulü |
+| 12 Doğrulama | Uçtan uca 55 otomatik kabul testi (`Eczane.Checks`) ve GitHub Actions sürekli derleme (CI) | Gerçek donanım ve eczane personeliyle saha kabulü |
 
 ## Resmî Kurum Kaynakları
 
